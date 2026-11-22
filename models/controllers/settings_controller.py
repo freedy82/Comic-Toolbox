@@ -41,6 +41,7 @@ class SettingsController(object):
         self.ui.btn_settings_save.clicked.connect(self.btn_settings_save_clicked)
         self.ui.btn_settings_reset.clicked.connect(self.btn_settings_reset_clicked)
         self.ui.btn_settings_general_folder.clicked.connect(self.btn_settings_general_folder_clicked)
+        self.ui.btn_settings_rar_executable.clicked.connect(self.btn_settings_rar_executable_clicked)
         self.ui.btn_settings_proxy_add.clicked.connect(self.btn_settings_proxy_add_clicked)
         self.ui.btn_settings_proxy_delete.clicked.connect(self.btn_settings_proxy_delete_clicked)
         self.ui.btn_settings_cugan_browser.clicked.connect(self.btn_settings_cugan_browser_clicked)
@@ -54,6 +55,11 @@ class SettingsController(object):
         )
 
     def retranslateUi(self):
+        self.ui.lbl_settings_rar_executable.setText(TRSM("RAR executable"))
+        self.ui.btn_settings_rar_executable.setText(TRSM("Browse"))
+        self.ui.txt_settings_rar_executable.setToolTip(
+            TRSM("Used to create CBR archives. Select Rar.exe installed with WinRAR.")
+        )
         self.ui.lbl_settings_ascii_comic_names.setText(TRSM("ASCII comic folder names"))
         self.ui.chk_settings_ascii_comic_names.setText(TRSM("Enable"))
         self.ui.chk_settings_ascii_comic_names.setToolTip(
@@ -92,6 +98,16 @@ class SettingsController(object):
         folder_path = QFileDialog.getExistingDirectory(self.main_controller, TRSM("Open folder"), old_folder_path)
         if folder_path != "":
             self.ui.txt_settings_general_folder.setText(folder_path)
+
+    def btn_settings_rar_executable_clicked(self):
+        executable, _ = QFileDialog.getOpenFileName(
+            self.main_controller,
+            TRSM("Select Rar.exe"),
+            self.ui.txt_settings_rar_executable.text(),
+            TRSM("RAR executable") + " (rar.exe);;" + TRSM("All files") + " (*)",
+        )
+        if executable:
+            self.ui.txt_settings_rar_executable.setText(executable)
 
     def btn_settings_reader_background_clicked(self):
         old_color = QColor(self.ui.txt_settings_reader_background.text())
@@ -169,6 +185,7 @@ class SettingsController(object):
         self.ui.cbx_settings_cugan_resize.setCurrentIndex(0)
         self.esrgan_settings.reset_defaults()
         self.colorize_settings.reset_defaults()
+        self.ui.txt_settings_rar_executable.clear()
 
         self.ui.cbx_settings_when_close_window.setCurrentIndex(0)
 
@@ -190,6 +207,7 @@ class SettingsController(object):
         # general
         download_folder = MY_CONFIG.get("general", "download_folder")
         self.ui.txt_settings_general_folder.setText(download_folder)
+        self.ui.txt_settings_rar_executable.setText(MY_CONFIG.get("general", "rar_executable"))
         self.ui.chk_settings_ascii_comic_names.setChecked(MY_CONFIG.getboolean("general", "ascii_comic_names"))
         max_retry = MY_CONFIG.get("general", "max_retry")
         self.ui.spin_settings_max_retry.setValue(int(max_retry))
@@ -288,6 +306,7 @@ class SettingsController(object):
             return
         # general
         MY_CONFIG.set("general", "download_folder", self.ui.txt_settings_general_folder.text())
+        MY_CONFIG.set("general", "rar_executable", self.ui.txt_settings_rar_executable.text().strip())
         MY_CONFIG.set("general", "ascii_comic_names", str(self.ui.chk_settings_ascii_comic_names.isChecked()))
         MY_CONFIG.set("general", "max_retry", str(self.ui.spin_settings_max_retry.value()))
         MY_CONFIG.set("general", "timeout", str(self.ui.spin_settings_timeout.value()))

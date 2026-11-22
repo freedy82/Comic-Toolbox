@@ -742,4 +742,55 @@
         <translation>WNACG: The collection's book list could not be loaded.</translation>
     </message>
 </context>
+<context>
+    <name>MainWindow</name>
+    <message>
+        <source>Comic Book RAR</source>
+        <translation>Comic Book RAR</translation>
+    </message>
+    <message>
+        <source>RAR executable</source>
+        <translation>RAR executable</translation>
+    </message>
+    <message>
+        <source>Browse</source>
+        <translation>Browse</translation>
+    </message>
+    <message>
+        <source>All files</source>
+        <translation>All files</translation>
+    </message>
+    <message>
+        <source>Select Rar.exe</source>
+        <translation>Select Rar.exe</translation>
+    </message>
+    <message>
+        <source>Used to create CBR archives. Select Rar.exe installed with WinRAR.</source>
+        <translation>Used to create CBR archives. Select Rar.exe installed with WinRAR.</translation>
+    </message>
+    <message>
+        <source>Select Rar.exe in Settings &gt; General and save the settings before creating CBR archives.</source>
+        <translation>Select Rar.exe in Settings &gt; General and save the settings before creating CBR archives.</translation>
+    </message>
+    <message>
+        <source>Please select the Rar.exe command-line tool supplied with WinRAR.</source>
+        <translation>Please select the Rar.exe command-line tool supplied with WinRAR.</translation>
+    </message>
+    <message>
+        <source>The archive file name must not contain a folder path.</source>
+        <translation>The archive file name must not contain a folder path.</translation>
+    </message>
+    <message>
+        <source>No supported images were found for %s</source>
+        <translation>No supported images were found for %s</translation>
+    </message>
+    <message>
+        <source>RAR failed with exit code %d: %s</source>
+        <translation>RAR failed with exit code %d: %s</translation>
+    </message>
+    <message>
+        <source>RAR did not produce a valid RAR archive.</source>
+        <translation>RAR did not produce a valid RAR archive.</translation>
+    </message>
+</context>
 </TS>

@@ -1251,6 +1251,27 @@
               </property>
              </widget>
             </item>
+            <item row="11" column="0">
+             <widget class="QLabel" name="lbl_settings_rar_executable">
+              <property name="text">
+               <string>RAR executable</string>
+              </property>
+             </widget>
+            </item>
+            <item row="11" column="1">
+             <layout class="QHBoxLayout" name="layout_settings_rar_executable">
+              <item>
+               <widget class="QLineEdit" name="txt_settings_rar_executable"/>
+              </item>
+              <item>
+               <widget class="QPushButton" name="btn_settings_rar_executable">
+                <property name="text">
+                 <string>Browse</string>
+                </property>
+               </widget>
+              </item>
+             </layout>
+            </item>
            </layout>
           </widget>
           <widget class="QWidget" name="tab_settings_anti_ban">

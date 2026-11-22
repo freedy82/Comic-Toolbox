@@ -1292,4 +1292,55 @@
         <translation>WNACG：無法載入合集的分冊清單。</translation>
     </message>
 </context>
+<context>
+    <name>MainWindow</name>
+    <message>
+        <source>Comic Book RAR</source>
+        <translation>漫畫書 RAR</translation>
+    </message>
+    <message>
+        <source>RAR executable</source>
+        <translation>RAR 執行檔</translation>
+    </message>
+    <message>
+        <source>Browse</source>
+        <translation>瀏覽</translation>
+    </message>
+    <message>
+        <source>All files</source>
+        <translation>所有檔案</translation>
+    </message>
+    <message>
+        <source>Select Rar.exe</source>
+        <translation>選擇 Rar.exe</translation>
+    </message>
+    <message>
+        <source>Used to create CBR archives. Select Rar.exe installed with WinRAR.</source>
+        <translation>用於建立 CBR 壓縮檔。請選擇隨 WinRAR 安裝的 Rar.exe。</translation>
+    </message>
+    <message>
+        <source>Select Rar.exe in Settings &gt; General and save the settings before creating CBR archives.</source>
+        <translation>建立 CBR 壓縮檔之前，請在「設定 &gt; 一般」中選擇 Rar.exe 並儲存設定。</translation>
+    </message>
+    <message>
+        <source>Please select the Rar.exe command-line tool supplied with WinRAR.</source>
+        <translation>請選擇隨 WinRAR 提供的 Rar.exe 命令列工具。</translation>
+    </message>
+    <message>
+        <source>The archive file name must not contain a folder path.</source>
+        <translation>壓縮檔名稱不能包含資料夾路徑。</translation>
+    </message>
+    <message>
+        <source>No supported images were found for %s</source>
+        <translation>%s 中找不到支援的圖片</translation>
+    </message>
+    <message>
+        <source>RAR failed with exit code %d: %s</source>
+        <translation>RAR 執行失敗，結束代碼 %d：%s</translation>
+    </message>
+    <message>
+        <source>RAR did not produce a valid RAR archive.</source>
+        <translation>RAR 未產生有效的 RAR 壓縮檔。</translation>
+    </message>
+</context>
 </TS>

@@ -12,6 +12,7 @@ from uis.main_window import Ui_MainWindow
 class ArchiverController(object):
     FORMATS = [
         {"desc": "Comic Book Zip", "ext": "cbz"},
+        {"desc": "Comic Book RAR", "ext": "cbr"},
         {"desc": "ePub", "ext": "epub"},
         {"desc": "Normal Zip", "ext": "zip"},
         {"desc": "Portable Document Format", "ext": "pdf"},
@@ -87,7 +88,7 @@ class ArchiverController(object):
             folders = os.listdir(folder_path)
             folders.sort()
             for folder in folders:
-                if os.path.isdir(os.path.join(folder_path, folder)):
+                if not folder.startswith(".comictoolbox-cbr-") and os.path.isdir(os.path.join(folder_path, folder)):
                     final_folders.append(folder)
         except Exception:
             pass
@@ -142,6 +143,7 @@ class ArchiverController(object):
                 num_pre_archive=int(self.ui.spin_archiver_combie.text()),
                 title=self.ui.txt_archiver_title.text(),
                 parent=self.main_controller,
+                rar_executable=MY_CONFIG.get("general", "rar_executable"),
             )
             self.archiver_worker.trigger.connect(self.archive_trigger)
             self.archiver_worker.finished.connect(self.archive_finished, QtCore.Qt.ConnectionType.QueuedConnection)

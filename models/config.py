@@ -25,6 +25,8 @@ class MyConfig(RawConfigParser):
             self.set("general", "download_folder", "./books")
         if self.get("general", "ascii_comic_names") == "":
             self.set("general", "ascii_comic_names", "False")
+        if not self.has_option("general", "rar_executable"):
+            self.set("general", "rar_executable", "")
         if self.get("general", "max_retry") == "":
             self.set("general", "max_retry", "5")
         if self.get("general", "timeout") == "":

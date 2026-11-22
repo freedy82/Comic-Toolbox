@@ -1,5 +1,8 @@
 import os
+import shutil
+import subprocess
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
 from docx import Document
@@ -15,7 +18,9 @@ class ArchiverWorker(QThread):
     trigger = pyqtSignal(str, int, int)
     MIMES = {"jpg": "image/jpeg", "jpeg": "image/jpeg", "png": "image/png", "gif": "image/gif", "webp": "image/webp"}
 
-    def __init__(self, folders, from_folder, to_format, is_overwrite, num_pre_archive, title, parent=None):
+    def __init__(
+        self, folders, from_folder, to_format, is_overwrite, num_pre_archive, title, parent=None, rar_executable=""
+    ):
         super().__init__(parent)
         self.stop_flag = False
         self.was_canceled = False
@@ -29,6 +34,7 @@ class ArchiverWorker(QThread):
         self.current_action_count = 0
         self.total_action_count = 0
         self.title = title
+        self.rar_executable = rar_executable
 
     def run(self):
         try:
@@ -95,12 +101,113 @@ class ArchiverWorker(QThread):
     def _start_archive(self, folder_info):
         if self.to_format in ("cbz", "zip"):
             self._make_zip_from_multi_folder(folder_info["folders"], folder_info["to_file"])
+        elif self.to_format == "cbr":
+            self._make_cbr_from_multi_folder(folder_info["folders"], folder_info["to_file"])
         elif self.to_format == "epub":
             self._make_epub_from_multi_folder(folder_info["folders"], folder_info["to_file"])
         elif self.to_format == "pdf":
             self._make_pdf_from_multi_folder(folder_info["folders"], folder_info["to_file"])
         elif self.to_format == "docx":
             self._make_docx_from_multi_folder(folder_info["folders"], folder_info["to_file"])
+
+    def _make_cbr_from_multi_folder(self, folders, cbr_file):
+        if not self.rar_executable or not Path(self.rar_executable).is_file():
+            raise ValueError(TRSM("Select Rar.exe in Settings > General and save the settings before creating CBR archives."))
+        executable = Path(self.rar_executable).resolve()
+        if executable.name.lower() not in ("rar.exe", "rar"):
+            raise ValueError(TRSM("Please select the Rar.exe command-line tool supplied with WinRAR."))
+        base = Path(self.from_folder).resolve()
+        target = (base / cbr_file).resolve()
+        if target.parent != base:
+            raise ValueError(TRSM("The archive file name must not contain a folder path."))
+
+        with TemporaryDirectory(prefix=".comictoolbox-cbr-", dir=base) as temporary:
+            working = Path(temporary).resolve()
+            working.relative_to(base)
+            pages = working / "pages"
+            pages.mkdir()
+            names = []
+            for folder in folders:
+                if self.stop_flag:
+                    return
+                source_folder = base / folder
+                images = [
+                    image for image in source_folder.iterdir() if image.is_file() and util.get_ext(image.name) in IMAGE_EXTS
+                ]
+                images.sort(key=lambda image: (not image.name.lower().startswith("cover."), image.name))
+                for image in images:
+                    if self.stop_flag:
+                        return
+                    # Match the flat folder-filename layout used by CBZ archives.
+                    name = f"{folder}-{image.name}"
+                    staged = pages / name
+                    try:
+                        os.link(image, staged)
+                    except OSError:
+                        shutil.copy2(image, staged)
+                    names.append(name)
+                    self.trigger.emit(TRSM("Adding %s") % image.as_posix(), self.current_action_count, self.total_action_count)
+            if not names:
+                raise ValueError(TRSM("No supported images were found for %s") % cbr_file)
+            if self.stop_flag:
+                return
+
+            listing = working / "images.lst"
+            listing.write_text("".join(f'"{name}"\n' for name in names), encoding="utf-8")
+            archive = working / "comic.rar"
+            command = [
+                str(executable),
+                "a",
+                "-cfg-",
+                "-idq",
+                "-m0",
+                "-s-",
+                "-ep",
+                "-y",
+                "-scflr" if os.name == "nt" else "-scfl",
+                str(archive),
+                "@" + str(listing),
+            ]
+            self.trigger.emit(TRSM("Creating %s") % target.as_posix(), self.current_action_count, self.total_action_count)
+            with (working / "rar.log").open("w+b") as log:
+                process = subprocess.Popen(
+                    command,
+                    cwd=pages,
+                    stdin=subprocess.DEVNULL,
+                    stdout=log,
+                    stderr=subprocess.STDOUT,
+                    creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
+                )
+                try:
+                    while process.poll() is None:
+                        if self.stop_flag:
+                            process.terminate()
+                            try:
+                                process.wait(timeout=5)
+                            except subprocess.TimeoutExpired:
+                                process.kill()
+                                process.wait()
+                            return
+                        self.msleep(100)
+                    if self.stop_flag:
+                        return
+                    if process.returncode != 0:
+                        log.seek(0, os.SEEK_END)
+                        log.seek(max(0, log.tell() - 4096))
+                        details = log.read().decode("utf-8", "replace").strip()
+                        raise RuntimeError(TRSM("RAR failed with exit code %d: %s") % (process.returncode, details))
+                finally:
+                    if process.poll() is None:
+                        process.kill()
+                        process.wait()
+            with archive.open("rb") as stream:
+                if not stream.read(8).startswith((b"Rar!\x1a\x07\x00", b"Rar!\x1a\x07\x01\x00")):
+                    raise ValueError(TRSM("RAR did not produce a valid RAR archive."))
+            if self.stop_flag:
+                return
+            # Only completed RAR output replaces the destination. An existing
+            # CBR remains intact when the operation fails or is cancelled.
+            os.replace(archive, target)
 
     def _make_zip_from_multi_folder(self, folders, zip_file):
         full_zip_file = os.path.join(self.from_folder, zip_file)
