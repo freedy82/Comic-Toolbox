@@ -9,6 +9,7 @@ langcodes>=3.5,<4
 language_data>=1.3,<2
 pypinyin>=0.55,<1
 beautifulsoup4>=4.13,<5
+cryptography>=46,<52
 imagesize>=1.4,<2
 
 EbookLib>=0.20,<1

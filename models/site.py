@@ -10,7 +10,9 @@ from abc import abstractmethod
 from functools import partial
 from pathlib import Path
 from queue import Queue
+from tempfile import NamedTemporaryFile
 
+from PIL import Image, ImageOps
 from PyQt6.QtCore import QThread, pyqtSignal
 
 # PyExecJS launches Node through this module-local Popen reference. Keep its
@@ -32,6 +34,7 @@ class Site(QThread):
     chapter_finished = pyqtSignal()
     chapter_canceled = pyqtSignal()
     page_trigger = pyqtSignal(str)
+    page_progress = pyqtSignal(int, int)
     # reformat to global
     book_title = "unknown"
     book_author = "unknown"
@@ -50,6 +53,7 @@ class Site(QThread):
         self._accept_language = ""
         self._stop_flag = False
         self._is_overwrite = False
+        self._image_format = ""
         self._is_need_nodejs = False
         self._current_finish_download = 0
         self._final_total_download = 0
@@ -75,6 +79,9 @@ class Site(QThread):
 
     def set_is_overwrite(self, is_overwrite):
         self._is_overwrite = is_overwrite
+
+    def set_image_format(self, image_format):
+        self._image_format = image_format if image_format in ("jpg", "png") else ""
 
     def get_is_need_nodejs(self):
         return self._is_need_nodejs
@@ -102,7 +109,7 @@ class Site(QThread):
 
     def download_item(self, item, title="", item_type=""):
         self._stop_flag = False
-        title = comic_folder_name(title)
+        title = comic_folder_name(item.get("folder_title", title))
 
         if item_type == "book":
             tmp_output_dir = item_type + "-" + item["index"].zfill(int(MY_CONFIG.get("general", "book_padding")))
@@ -139,7 +146,7 @@ class Site(QThread):
         if not BY_PASS_DOWNLOAD:
             tasks = []
             for idx, image_url in enumerate(image_urls, start=1):
-                ext = self.get_ext(image_url["url"], self._default_image_format)
+                ext = self._image_format or self.get_ext(image_url["url"], self._default_image_format)
                 target_file = os.path.join(
                     output_dir.rstrip(), str(idx).zfill(int(MY_CONFIG.get("general", "image_padding"))) + "." + ext
                 )
@@ -147,7 +154,7 @@ class Site(QThread):
                 if self._is_overwrite or not os.path.isfile(target_file):
                     self._final_total_download += 1
                     task = submit_download(
-                        self.download_image, image_url["url"], target_file, image_url["ref"], image_url
+                        self._download_image_file, image_url["url"], target_file, image_url["ref"], image_url
                     )
                     tasks.append(task)
 
@@ -189,6 +196,70 @@ class Site(QThread):
 
         return output_dir
 
+    def _download_image_file(self, image_url, target_file, page_ref, download_info=None):
+        if not self._image_format:
+            return self.download_image(image_url, target_file, page_ref, download_info)
+        temporary_files = []
+        try:
+            target = Path(target_file)
+            source_ext = self.get_ext(image_url, self._default_image_format)
+            with NamedTemporaryFile(dir=target.parent, suffix="." + source_ext, delete=False) as stream:
+                source = Path(stream.name)
+            temporary_files.append(source)
+            # Preserve the source extension while the site restores its image.
+            # Conversion runs only after that processing succeeds.
+            result = self.download_image(image_url, source.as_posix(), page_ref, download_info)
+            if result is None or self._stop_flag:
+                return None
+            expected = "JPEG" if self._image_format == "jpg" else "PNG"
+            replacement = source
+            with Image.open(source) as original:
+                if original.format != expected:
+                    with NamedTemporaryFile(dir=target.parent, suffix=target.suffix, delete=False) as stream:
+                        replacement = Path(stream.name)
+                    temporary_files.append(replacement)
+                    self._save_forced_image(original, replacement)
+            if self._stop_flag:
+                return None
+            # Already matching images keep their original bytes. Publish a
+            # converted image only after it has been completely encoded.
+            os.replace(replacement, target)
+            return target.as_posix()
+        except BrowserVerificationError:
+            self.stop()
+            raise
+        except Exception as error:
+            self.stop()
+            self.chapter_trigger.emit(
+                TRSM("Could not save downloaded image %s as %s: %s")
+                % (target_file, self._image_format.upper(), str(error)),
+                self._current_finish_download,
+                self._final_total_download,
+            )
+            return None
+        finally:
+            for temporary in temporary_files:
+                temporary.unlink(missing_ok=True)
+
+    def _save_forced_image(self, original, target):
+        with ImageOps.exif_transpose(original) as image:
+            options = {"icc_profile": image.info["icc_profile"]} if image.info.get("icc_profile") else {}
+            if self._image_format == "jpg":
+                options["quality"] = MY_CONFIG.getint("general", "jpg_quality")
+                if "A" in image.getbands() or "transparency" in image.info:
+                    with image.convert("RGBA") as rgba, Image.new("RGB", image.size, "white") as rgb:
+                        with rgba.getchannel("A") as alpha:
+                            rgb.paste(rgba, mask=alpha)
+                        rgb.save(target, format="JPEG", **options)
+                else:
+                    with image.convert("RGB") as rgb:
+                        rgb.save(target, format="JPEG", **options)
+            elif image.mode in ("1", "L", "LA", "P", "RGB", "RGBA", "I", "I;16"):
+                image.save(target, format="PNG", **options)
+            else:
+                with image.convert("RGB") as rgb:
+                    rgb.save(target, format="PNG", **options)
+
     def download_image(self, image_url, target_file, page_ref, download_info=None):
         if not self._stop_flag:
             try:
@@ -204,9 +275,8 @@ class Site(QThread):
                 raise
             if data and not self._stop_flag:
                 target_file = Path(target_file).as_posix()
-                fp = open(target_file, mode="wb")
-                fp.write(data)
-                fp.close()
+                with open(target_file, mode="wb") as fp:
+                    fp.write(data)
                 if download_info and "post_download_action" in download_info and download_info["post_download_action"]:
                     post_download_action = download_info["post_download_action"]
                     post_download_action(target_file, image_url)
@@ -231,7 +301,9 @@ class Site(QThread):
                 )
                 page["file"] = Path(page["file"]).as_posix()
                 old_exist_file_check = []
-                [old_exist_file_check.extend(glob.glob(page["file"] + "." + ext)) for ext in IMAGE_EXTS]
+                extensions = (self._image_format,) if self._image_format else IMAGE_EXTS
+                for ext in extensions:
+                    old_exist_file_check.extend(glob.glob(page["file"] + "." + ext))
                 if self._is_overwrite or len(old_exist_file_check) == 0:
                     # unknown need 2 args!!!
                     jobs.put(page)
@@ -280,14 +352,14 @@ class Site(QThread):
                 self.chapter_trigger.emit(message, self._current_finish_download, self._final_total_download)
                 queue.task_done()
                 continue
-            ext = self.get_ext(img_url, self._default_image_format)
+            ext = self._image_format or self.get_ext(img_url, self._default_image_format)
 
             if not BY_PASS_DOWNLOAD:
                 target_file = page["file"] + "." + ext
 
                 if self._is_overwrite or not os.path.isfile(target_file):
                     tasks = []
-                    task = submit_download(self.download_image, img_url, target_file, page["ref"], page)
+                    task = submit_download(self._download_image_file, img_url, target_file, page["ref"], page)
                     tasks.append(task)
 
                     # wait finish download

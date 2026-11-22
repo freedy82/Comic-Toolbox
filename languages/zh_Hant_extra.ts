@@ -1159,4 +1159,137 @@
     <message><source>The verification browser could not start.</source><translation>無法啟動驗證瀏覽器。</translation></message>
     <message><source>Browser exit code: %s</source><translation>瀏覽器結束代碼：%s</translation></message>
 </context>
+<context>
+    <name>MainWindow</name>
+    <message>
+        <source>55comic: No chapters were found. Open a book URL and complete website verification if requested.</source>
+        <translation>55comic：找不到章節。請開啟漫畫詳情網址，並在出現提示時完成網站驗證。</translation>
+    </message>
+    <message>
+        <source>55comic: The chapter page could not be loaded.</source>
+        <translation>55comic：無法載入章節頁面。</translation>
+    </message>
+    <message>
+        <source>55comic: No comic images were found on the chapter page.</source>
+        <translation>55comic：在章節頁面中找不到漫畫圖片。</translation>
+    </message>
+</context>
+<context>
+    <name>MainWindow</name>
+    <message>
+        <source>55comic: Invalid image chunk information.</source>
+        <translation>55comic：圖片分片資訊無效。</translation>
+    </message>
+    <message>
+        <source>55comic: Install the updated requirements.txt packages to decode reader images.</source>
+        <translation>55comic：請安裝更新後的 requirements.txt 所列套件，以解碼閱讀器圖片。</translation>
+    </message>
+    <message>
+        <source>55comic: The image data could not be decoded.</source>
+        <translation>55comic：無法解碼圖片資料。</translation>
+    </message>
+    <message>
+        <source>55comic: Could not download or restore %s: %s</source>
+        <translation>55comic：無法下載或還原 %s：%s</translation>
+    </message>
+</context>
+<context>
+    <name>MainWindow</name>
+    <message>
+        <source>video</source>
+        <translation>影片</translation>
+    </message>
+    <message>
+        <source>55comic: No available video episodes were found. Open a video detail URL and complete website verification if requested.</source>
+        <translation>55comic：找不到可下載的影片集數。請開啟影片詳情網址，並在出現提示時完成網站驗證。</translation>
+    </message>
+    <message>
+        <source>55comic: This video is unavailable or requires access from your account.</source>
+        <translation>55comic：此影片無法使用，或需要您的帳號具備觀看權限。</translation>
+    </message>
+    <message>
+        <source>55comic: The video playback information is invalid or unsupported.</source>
+        <translation>55comic：影片播放資訊無效，或使用了尚未支援的格式。</translation>
+    </message>
+    <message>
+        <source>55comic: The video changed during download. Please try again.</source>
+        <translation>55comic：影片在下載期間發生變更，請重試。</translation>
+    </message>
+    <message>
+        <source>55comic: The video segment could not be decoded.</source>
+        <translation>55comic：無法解碼影片片段。</translation>
+    </message>
+    <message>
+        <source>Skip existing video: %s</source>
+        <translation>跳過已存在的影片：%s</translation>
+    </message>
+    <message>
+        <source>Downloading video: %s</source>
+        <translation>正在下載影片：%s</translation>
+    </message>
+    <message>
+        <source>Saved video to: %s</source>
+        <translation>影片已儲存至：%s</translation>
+    </message>
+</context>
+<context>
+    <name>MainWindow</name>
+    <message>
+        <source>Xiuren: No albums were found. Open an album, tag or category URL and complete website verification if requested.</source>
+        <translation>Xiuren：找不到圖集。請開啟圖集、標籤或分類網址，並在出現提示時完成網站驗證。</translation>
+    </message>
+    <message>
+        <source>Xiuren: Could not load album list page: %s</source>
+        <translation>Xiuren：無法載入圖集清單頁面：%s</translation>
+    </message>
+    <message>
+        <source>Xiuren: The album page could not be loaded.</source>
+        <translation>Xiuren：無法載入圖集頁面。</translation>
+    </message>
+    <message>
+        <source>Xiuren: No full-size images were found on the album page.</source>
+        <translation>Xiuren：在圖集頁面中找不到原尺寸圖片。</translation>
+    </message>
+</context>
+<context>
+    <name>MainWindow</name>
+    <message>
+        <source>Parsing pages...</source>
+        <translation>正在解析頁面…</translation>
+    </message>
+    <message>
+        <source>Parsing page %d / %d</source>
+        <translation>正在解析第 %d / %d 頁</translation>
+    </message>
+    <message>
+        <source>Parsing page %d / ?</source>
+        <translation>正在解析第 %d / ? 頁</translation>
+    </message>
+    <message>
+        <source>WEBTOON: Could not load chapter list page: %s</source>
+        <translation>WEBTOON：無法載入章節清單頁面：%s</translation>
+    </message>
+</context>
+<context>
+    <name>MainWindow</name>
+    <message>
+        <source>Image format</source>
+        <translation>圖片格式</translation>
+    </message>
+    <message>
+        <source>Keep unchanged</source>
+        <translation>保持不變</translation>
+    </message>
+    <message>
+        <source>Could not save downloaded image %s as %s: %s</source>
+        <translation>無法將下載的圖片 %s 儲存為 %s：%s</translation>
+    </message>
+</context>
+<context>
+    <name>MainWindow</name>
+    <message>
+        <source>WNACG: The collection's book list could not be loaded.</source>
+        <translation>WNACG：無法載入合集的分冊清單。</translation>
+    </message>
+</context>
 </TS>

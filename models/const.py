@@ -47,7 +47,7 @@ def TRSM(str_name):
     return translated
 
 
-APP_VERSION = "0.9.2"
+APP_VERSION = "0.9.3"
 APP_LINK = "https://github.com/freedy82/Comic-Toolbox"
 APP_LICENSE = "GNU General Public License v3.0"
 APP_LICENSE_LINK = "https://github.com/freedy82/Comic-Toolbox/blob/main/LICENSE"

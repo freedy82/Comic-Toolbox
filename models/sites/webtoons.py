@@ -4,6 +4,7 @@ from urllib.parse import parse_qs, urljoin, urlparse
 
 import bs4
 
+from models.const import TRSM
 from models.site import Site
 
 
@@ -58,24 +59,81 @@ class Webtoons(Site):
 
     def get_book_item_list_from_html(self, html_code, url):
         chapters = []
-        while True:
-            page_chapters = self._get_chapters_from_page(html_code, url)
-            if len(page_chapters) > 0:
-                chapters.extend(page_chapters)
-            next_page_no, next_page_url = self._get_next_page_url(html_code, url)
-            if next_page_url != "":
-                self.page_trigger.emit(next_page_no)
-                html_code = self._web_bot.get_web_content(
-                    url=next_page_url, code_page=self._code_page, cookie=self._cookies
-                )
-            else:
+        initial = bs4.BeautifulSoup(html_code or "", "html.parser")
+        if not initial.select_one("#_listUl"):
+            return {}
+        self.page_progress.emit(self._page_number(initial, url), 0)
+        total_pages, cached_pages = self._discover_page_count(initial, url)
+        seen_pages = set()
+        while not self._stop_flag:
+            soup = bs4.BeautifulSoup(html_code, "html.parser")
+            current_page = self._page_number(soup, url)
+            if current_page in seen_pages:
                 break
+            seen_pages.add(current_page)
+            self.page_progress.emit(current_page, total_pages)
+            page_chapters = self._get_chapters_from_page(html_code, url)
+            chapters.extend(page_chapters)
+            next_page_no, next_page_url = self._get_next_page_url(soup, url)
+            if not next_page_url or next_page_no in seen_pages:
+                break
+            self.page_progress.emit(next_page_no, total_pages)
+            html_code = cached_pages.pop(next_page_no, None) or self._get_list_page(next_page_url, url)
+            url = next_page_url
 
         if len(chapters) > 0:
             chapters.reverse()
             return {"chapter": chapters}
 
         return {}
+
+    @staticmethod
+    def _page_number(soup, url):
+        current = soup.select_one('.paginate a[aria-current="true"], .paginate a[href="#"]')
+        if current and current.get_text(strip=True).isdigit():
+            return int(current.get_text(strip=True))
+        number = parse_qs(urlparse(url).query).get("page", ["1"])[0]
+        return int(number) if number.isdigit() else 1
+
+    def _get_list_page(self, url, ref):
+        source = self._web_bot.get_web_content(
+            url=url,
+            ref=ref,
+            code_page=self._code_page,
+            cookie=self._cookies,
+            cancel_check=lambda: self._stop_flag,
+        )
+        if not source or not bs4.BeautifulSoup(source, "html.parser").select_one("#_listUl"):
+            raise ValueError(TRSM("WEBTOON: Could not load chapter list page: %s") % url)
+        return source
+
+    def _discover_page_count(self, soup, url):
+        # Pagination exposes groups of ten pages, rather than a total count.
+        # Follow the published group links to the final group, caching those
+        # pages for the normal parse so no list page is requested twice.
+        cached = {}
+        seen = {self._page_number(soup, url)}
+        total = 0
+        while not self._stop_flag:
+            total = max(total, self._page_number(soup, url))
+            for link in soup.select(".paginate a.pg_page"):
+                number = link.get_text(strip=True)
+                if number.isdigit():
+                    total = max(total, int(number))
+            next_group = soup.select_one(".paginate a.pg_next[href]")
+            if not next_group or next_group["href"] in ("", "#"):
+                return total, cached
+            next_url = urljoin(url, next_group["href"])
+            number = parse_qs(urlparse(next_url).query).get("page", [""])[0]
+            if not number.isdigit() or int(number) in seen:
+                return 0, cached
+            page = int(number)
+            seen.add(page)
+            source = self._get_list_page(next_url, url)
+            cached[page] = source
+            soup = bs4.BeautifulSoup(source, "html.parser")
+            url = next_url
+        return 0, cached
 
     def get_image_list_from_html(self, html_code, url):
         bs = bs4.BeautifulSoup(html_code, "html.parser")
@@ -90,7 +148,7 @@ class Webtoons(Site):
     def _get_chapters_from_page(self, html_code, url):
         bs = bs4.BeautifulSoup(html_code, "html.parser")
         chapters = []
-        for li in bs.find("ul", {"id": "_listUl"}).find_all("li"):
+        for li in bs.select("#_listUl li"):
             href = li.a.get("href")
             title = li.find("span", {"class": "subj"}).text.strip()
             index = li.find("span", {"class": "tx"}).text.replace("#", "")
@@ -98,15 +156,16 @@ class Webtoons(Site):
             chapters.append({"url": chapter_url, "title": title, "index": index, "ref": url})
         return chapters
 
-    def _get_next_page_url(self, html_code, url):
-        bs = bs4.BeautifulSoup(html_code, "html.parser")
-        page_div = bs.find("div", {"class": "paginate"})
-        current_page_tag = page_div.find("a", {"href": "#"})
+    def _get_next_page_url(self, soup, url):
+        current_page_tag = soup.select_one('.paginate a[aria-current="true"], .paginate a[href="#"]')
+        if current_page_tag is None:
+            return 0, ""
         next_page_tag = current_page_tag.find_next_sibling("a")
         if next_page_tag:
             href = next_page_tag["href"]
             if href != "" and href != "#":
                 page_url = urljoin(url, href)
-                page_no = parse_qs(urlparse(page_url).query)["page"][0]
-                return page_no, page_url
-        return "", ""
+                page_no = parse_qs(urlparse(page_url).query).get("page", [""])[0]
+                if page_no.isdigit():
+                    return int(page_no), page_url
+        return 0, ""

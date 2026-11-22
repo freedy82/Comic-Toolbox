@@ -2,13 +2,14 @@ import os
 from pathlib import Path
 
 from PyQt6 import QtCore, QtGui
-from PyQt6.QtWidgets import QListWidgetItem
+from PyQt6.QtWidgets import QListWidgetItem, QProgressBar
 
 from models import util
 from models.const import MY_CONFIG, TRSM, WEB_BOT
 from models.controllers.bookmark_window_controller import BookmarkWindowController
 from models.naming import comic_folder_name
 from models.site import Site
+from models.theme import apply_native_progress_bar
 from models.workers.chapter_download_worker import ChapterDownloadWorker
 from models.workers.site_parse_worker import SiteParseWorker
 from uis.main_window import Ui_MainWindow
@@ -27,6 +28,17 @@ class DownloaderController(object):
         self.type_list = []
         self.current_type = ""
         self.current_lang = ""
+        self.parse_current_page = 0
+        self.parse_total_pages = 0
+
+        self.parse_progress_bar = QProgressBar(self.ui.statusbar)
+        self.parse_progress_bar.setObjectName("pgb_downloader_parse")
+        self.parse_progress_bar.setFixedWidth(180)
+        self.parse_progress_bar.setFixedHeight(max(18, self.ui.statusbar.fontMetrics().height() + 4))
+        self.parse_progress_bar.setFormat("%p%")
+        apply_native_progress_bar(self.app, self.parse_progress_bar)
+        self.ui.statusbar.addPermanentWidget(self.parse_progress_bar)
+        self.parse_progress_bar.hide()
 
         self.bookmark_controller = BookmarkWindowController(self.app, self.main_controller, self)
 
@@ -38,6 +50,9 @@ class DownloaderController(object):
         # self.ui.txt_downloader_url.setText("http://www.kumw5.com/mulu/9845/1-1.html")  # 全职法师 #321
 
         self.ui.cbx_downloader_file_exist.addItems([TRSM("Skip"), TRSM("Overwrite")])
+        self.ui.cbx_downloader_image_format.addItem(TRSM("Keep unchanged"), "")
+        self.ui.cbx_downloader_image_format.addItem("JPG", "jpg")
+        self.ui.cbx_downloader_image_format.addItem("PNG", "png")
 
         self.retranslateUi()
 
@@ -60,6 +75,16 @@ class DownloaderController(object):
     def retranslateUi(self):
         self.ui.cbx_downloader_file_exist.setItemText(0, TRSM("Skip"))
         self.ui.cbx_downloader_file_exist.setItemText(1, TRSM("Overwrite"))
+        self.ui.lbl_downloader_image_format.setText(TRSM("Image format"))
+        self.ui.cbx_downloader_image_format.setItemText(0, TRSM("Keep unchanged"))
+        for button in (
+            self.ui.btn_downloader_select,
+            self.ui.btn_downloader_unselect,
+            self.ui.btn_downloader_select_all,
+            self.ui.btn_downloader_unselect_all,
+        ):
+            button.ensurePolished()
+            button.setMinimumHeight(button.sizeHint().height())
 
         if self.item_list:
             if self.item_list["title"] != "":
@@ -68,19 +93,13 @@ class DownloaderController(object):
             if self.item_list["author"] != "":
                 self.ui.txt_downloader_author.setText(TRSM(self.item_list["author"]))
 
-            idx = 0
-            if "chapter" in self.item_list:
-                self.ui.cbx_downloader_type.setItemText(idx, TRSM("chapter"))
-                idx += 1
-            if "book" in self.item_list:
-                self.ui.cbx_downloader_type.setItemText(idx, TRSM("book"))
-                idx += 1
-            if "extra" in self.item_list:
-                self.ui.cbx_downloader_type.setItemText(idx, TRSM("extra"))
-                idx += 1
+            for idx, item_type in enumerate(self.type_list):
+                self.ui.cbx_downloader_type.setItemText(idx, TRSM(item_type))
 
         if self.bookmark_controller:
             self.bookmark_controller.retranslateUi()
+        if self.parse_worker is not None:
+            self._show_parse_status()
 
     # action function
     def btn_downloader_check_clicked(self):
@@ -114,6 +133,11 @@ class DownloaderController(object):
                 )
                 self.parse_worker.finished.connect(self.parse_worker.deleteLater)
                 self.parse_worker.page_trigger.connect(self.parse_site_page_trigger)
+                self.parse_worker.page_progress.connect(self.parse_site_page_progress)
+                self.parse_current_page = 0
+                self.parse_total_pages = 0
+                self._show_parse_status()
+                self.parse_progress_bar.show()
                 self.parse_worker.start()
                 self.ui.btn_downloader_check.setEnabled(False)
                 self.main_controller.cursor_busy()
@@ -177,6 +201,7 @@ class DownloaderController(object):
                 current_type=self.current_type,
                 is_overwrite=bool(self.ui.cbx_downloader_file_exist.currentIndex()),
                 parent=self.main_controller,
+                image_format=self.ui.cbx_downloader_image_format.currentData(),
             )
             self.chapter_download_worker.trigger.connect(self.chapter_download_trigger)
             self.chapter_download_worker.finished.connect(
@@ -243,12 +268,38 @@ class DownloaderController(object):
 
     # callback function
     def parse_site_page_trigger(self, page_no):
-        self.ui.statusbar.showMessage(TRSM("Parsing page %s") % page_no)
+        if self.parse_worker is None:
+            return
+        if page_no.isdigit():
+            self.parse_site_page_progress(int(page_no), 0)
+        else:
+            self.ui.statusbar.showMessage(TRSM(page_no))
+
+    def parse_site_page_progress(self, current, total):
+        if self.parse_worker is None:
+            return
+        self.parse_current_page = max(0, current)
+        self.parse_total_pages = max(0, total)
+        self._show_parse_status()
+
+    def _show_parse_status(self):
+        current, total = self.parse_current_page, self.parse_total_pages
+        if total > 0:
+            self.parse_progress_bar.setRange(0, max(current, total))
+            self.parse_progress_bar.setValue(current)
+            message = TRSM("Parsing page %d / %d") % (current, total)
+        else:
+            self.parse_progress_bar.setRange(0, 0)
+            message = TRSM("Parsing page %d / ?") % current if current else TRSM("Parsing pages...")
+        self.ui.statusbar.showMessage(message)
 
     def parse_site_finish(self, item_list):
         self.ui.btn_downloader_check.setEnabled(True)
         self.main_controller.cursor_un_busy()
-        self.ui.statusbar.showMessage("")
+        self.parse_progress_bar.hide()
+        self.parse_current_page = 0
+        self.parse_total_pages = 0
+        self.ui.statusbar.clearMessage()
 
         self.item_list = item_list
 
@@ -264,15 +315,10 @@ class DownloaderController(object):
             self.ui.cbx_downloader_type.blockSignals(True)
             self.ui.cbx_downloader_type.clear()
             self.type_list = []
-            if "chapter" in self.item_list and len(self.item_list["chapter"]) > 0:
-                self.type_list.append("chapter")
-                self.ui.cbx_downloader_type.addItem(TRSM("chapter"))
-            if "book" in self.item_list and len(self.item_list["book"]) > 0:
-                self.type_list.append("book")
-                self.ui.cbx_downloader_type.addItem(TRSM("book"))
-            if "extra" in self.item_list and len(self.item_list["extra"]) > 0:
-                self.type_list.append("extra")
-                self.ui.cbx_downloader_type.addItem(TRSM("extra"))
+            for item_type in ("chapter", "book", "extra", "video"):
+                if self.item_list.get(item_type):
+                    self.type_list.append(item_type)
+                    self.ui.cbx_downloader_type.addItem(TRSM(item_type))
             self.ui.cbx_downloader_type.blockSignals(False)
             self.update_lang_list()
 
@@ -306,6 +352,7 @@ class DownloaderController(object):
 
         self.chapter_download_worker.trigger.disconnect(self.chapter_download_trigger)
 
+        self.refresh_download_marks()
         self.ui.txt_downloader_log.append(TRSM("Finish all download!"))
 
         self.main_controller.show_tray_message(TRSM("Finish all download!"))
@@ -321,12 +368,17 @@ class DownloaderController(object):
         self.ui.txt_downloader_url.setText(url)
         self.btn_downloader_check_clicked()
 
-    def check_is_downloaded(self, sub_title):
+    def check_is_downloaded(self, sub_title, item=None):
         download_folder = MY_CONFIG.get("general", "download_folder")
         series_title = self.ui.txt_downloader_title.text()
+        if item and item.get("is_single"):
+            folder_title = comic_folder_name(item.get("folder_title", series_title))
+            return os.path.isdir(os.path.join(download_folder, folder_title))
         series_title = comic_folder_name(series_title)
         folder = self.current_type + "-" + sub_title
         full_path = Path(os.path.join(download_folder, series_title, folder)).as_posix()
+        if self.current_type == "video":
+            return os.path.isfile(full_path + ".mp4")
         if os.path.isdir(full_path):
             return True
         return False
@@ -347,8 +399,24 @@ class DownloaderController(object):
         self.ui.cbx_downloader_language.blockSignals(False)
         self.current_lang = ""
 
+    def refresh_download_marks(self):
+        # Update the existing rows instead of rebuilding the list, preserving
+        # checkbox choices, highlighted rows, the current item and scrolling.
+        padding = MY_CONFIG.getint(
+            "general", "book_padding" if self.current_type == "book" else "chapter_padding"
+        )
+        for row in range(self.ui.list_downloader_chapter.count()):
+            item = self.ui.list_downloader_chapter.item(row)
+            chapter = item.data(QtCore.Qt.ItemDataRole.UserRole)
+            if chapter is None:
+                continue
+            number = chapter["index"].zfill(padding)
+            downloaded = self.check_is_downloaded(number, chapter)
+            item.setIcon(QtGui.QIcon(":/icon/tick" if downloaded else ":/icon/circle"))
+
     def update_chapter_list(self):
         self.ui.list_downloader_chapter.clear()
+        self.ui.cbx_downloader_image_format.setEnabled(self.current_type != "video")
 
         if self.current_type == "":
             return
@@ -359,12 +427,13 @@ class DownloaderController(object):
                     continue
 
             item = QListWidgetItem()
+            item.setData(QtCore.Qt.ItemDataRole.UserRole, tmp_chapter)
             tmp_title = ""
             if self.current_type == "book":
                 tmp_title += tmp_chapter["index"].zfill(int(MY_CONFIG.get("general", "book_padding")))
             else:
                 tmp_title += tmp_chapter["index"].zfill(int(MY_CONFIG.get("general", "chapter_padding")))
-            is_downloaded = self.check_is_downloaded(tmp_title)
+            is_downloaded = self.check_is_downloaded(tmp_title, tmp_chapter)
             tmp_title += " - " + tmp_chapter["title"]
             item.setText(tmp_title)
             item.setFlags(item.flags() | QtCore.Qt.ItemFlag.ItemIsUserCheckable)

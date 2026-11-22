@@ -12,8 +12,8 @@ from PyQt6 import QtCore, QtGui, QtWidgets
 class Ui_MainWindow(object):
     def setupUi(self, MainWindow):
         MainWindow.setObjectName("MainWindow")
-        MainWindow.resize(600, 540)
-        MainWindow.setMinimumSize(QtCore.QSize(600, 540))
+        MainWindow.resize(600, 600)
+        MainWindow.setMinimumSize(QtCore.QSize(600, 600))
         icon = QtGui.QIcon()
         icon.addPixmap(QtGui.QPixmap(":/icon/main_icon"), QtGui.QIcon.Mode.Normal, QtGui.QIcon.State.Off)
         MainWindow.setWindowIcon(icon)
@@ -171,6 +171,16 @@ class Ui_MainWindow(object):
         self.cbx_downloader_file_exist.setObjectName("cbx_downloader_file_exist")
         self.layout_downloader_exist.setWidget(
             0, QtWidgets.QFormLayout.ItemRole.FieldRole, self.cbx_downloader_file_exist
+        )
+        self.lbl_downloader_image_format = QtWidgets.QLabel(parent=self.tab_downloader)
+        self.lbl_downloader_image_format.setObjectName("lbl_downloader_image_format")
+        self.layout_downloader_exist.setWidget(
+            1, QtWidgets.QFormLayout.ItemRole.LabelRole, self.lbl_downloader_image_format
+        )
+        self.cbx_downloader_image_format = QtWidgets.QComboBox(parent=self.tab_downloader)
+        self.cbx_downloader_image_format.setObjectName("cbx_downloader_image_format")
+        self.layout_downloader_exist.setWidget(
+            1, QtWidgets.QFormLayout.ItemRole.FieldRole, self.cbx_downloader_image_format
         )
         self.verticalLayout_2.addLayout(self.layout_downloader_exist)
         self.layout_downloader_button = QtWidgets.QHBoxLayout()
@@ -1198,6 +1208,7 @@ class Ui_MainWindow(object):
         self.btn_downloader_select_all.setText(_translate("MainWindow", "Select All"))
         self.btn_downloader_unselect_all.setText(_translate("MainWindow", "Unselect All"))
         self.lbl_downloader_file_exist.setText(_translate("MainWindow", "If file exist"))
+        self.lbl_downloader_image_format.setText(_translate("MainWindow", "Image format"))
         self.btn_downloader_start.setText(_translate("MainWindow", "Start Download"))
         self.btn_downloader_cancel.setText(_translate("MainWindow", "Cancel Download"))
         self.lbl_downloader_current.setText(_translate("MainWindow", "Current download"))

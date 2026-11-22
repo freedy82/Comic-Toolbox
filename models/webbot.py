@@ -33,6 +33,11 @@ class _BrowserChallenge(Exception):
     pass
 
 
+class _NoRedirect(url_request.HTTPRedirectHandler):
+    def redirect_request(self, request, response, code, message, headers, new_url):
+        return None
+
+
 class WebBot(object):
     def __init__(
         self,
@@ -108,6 +113,7 @@ class WebBot(object):
         allow_browser_verification=True,
         cancel_check=None,
         data=None,
+        follow_redirects=True,
     ):
         accept = next((str(value).lower() for name, value in (headers or {}).items() if name.lower() == "accept"), "")
         tmp_response = self.get_web_content_raw(
@@ -121,6 +127,7 @@ class WebBot(object):
             browser_html_encoding=code_page,
             cancel_check=cancel_check,
             data=data,
+            follow_redirects=follow_redirects,
         )
         if tmp_response:
             tmp_content = tmp_response.decode(code_page, "ignore")
@@ -145,6 +152,8 @@ class WebBot(object):
         browser_html_encoding="utf-8",
         cancel_check=None,
         data=None,
+        send_cookies=True,
+        follow_redirects=True,
     ):
         try_count = 0
         origin = self._origin(url)
@@ -171,8 +180,9 @@ class WebBot(object):
                 if verified.get("user_agent"):
                     tmp_req.add_header("User-Agent", verified["user_agent"])
                 # Let CookieJar enforce domain/path/expiry, then merge site preferences.
-                self._cookie_processor.cookiejar.add_cookie_header(tmp_req)
-                if cookie:
+                if send_cookies:
+                    self._cookie_processor.cookiejar.add_cookie_header(tmp_req)
+                if cookie and send_cookies:
                     merged = SimpleCookie()
                     merged.load(tmp_req.get_header("Cookie", ""))
                     for name, value in cookie.items():
@@ -182,7 +192,9 @@ class WebBot(object):
                         "Cookie", "; ".join(f"{name}={m.value}" for name, m in merged.items())
                     )
 
-                opener = self._build_opener(scheme=parsed_uri.scheme)
+                opener = self._build_opener(
+                    scheme=parsed_uri.scheme, send_cookies=send_cookies, follow_redirects=follow_redirects
+                )
                 try:
                     with opener.open(tmp_req, timeout=self._time_out) as response:
                         tmp_response = response.read()
@@ -340,7 +352,12 @@ class WebBot(object):
         self._proxy_index = 0
         return ""
 
-    def _build_opener(self, scheme):
+    def _build_opener(self, scheme, send_cookies=True, follow_redirects=True):
+        handlers = [self._https_handler]
+        if send_cookies:
+            handlers.append(self._cookie_processor)
+        if not follow_redirects:
+            handlers.append(_NoRedirect())
         proxy = ""
         if self._proxy_mode == 1 or self._proxy_mode == 2:
             proxy = self._get_current_proxy(scheme, self._proxy_mode)
@@ -350,7 +367,5 @@ class WebBot(object):
             proxy_handler = url_request.ProxyHandler(
                 proxies={proxy_info.scheme: proxy_info.hostname + ":" + str(proxy_info.port)}
             )
-            opener = url_request.build_opener(self._cookie_processor, self._https_handler, proxy_handler)
-        else:
-            opener = url_request.build_opener(self._cookie_processor, self._https_handler)
-        return opener
+            handlers.append(proxy_handler)
+        return url_request.build_opener(*handlers)

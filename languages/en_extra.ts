@@ -609,4 +609,137 @@
     <message><source>The verification browser could not start.</source><translation>The verification browser could not start.</translation></message>
     <message><source>Browser exit code: %s</source><translation>Browser exit code: %s</translation></message>
 </context>
+<context>
+    <name>MainWindow</name>
+    <message>
+        <source>55comic: No chapters were found. Open a book URL and complete website verification if requested.</source>
+        <translation>55comic: No chapters were found. Open a book URL and complete website verification if requested.</translation>
+    </message>
+    <message>
+        <source>55comic: The chapter page could not be loaded.</source>
+        <translation>55comic: The chapter page could not be loaded.</translation>
+    </message>
+    <message>
+        <source>55comic: No comic images were found on the chapter page.</source>
+        <translation>55comic: No comic images were found on the chapter page.</translation>
+    </message>
+</context>
+<context>
+    <name>MainWindow</name>
+    <message>
+        <source>55comic: Invalid image chunk information.</source>
+        <translation>55comic: Invalid image chunk information.</translation>
+    </message>
+    <message>
+        <source>55comic: Install the updated requirements.txt packages to decode reader images.</source>
+        <translation>55comic: Install the updated requirements.txt packages to decode reader images.</translation>
+    </message>
+    <message>
+        <source>55comic: The image data could not be decoded.</source>
+        <translation>55comic: The image data could not be decoded.</translation>
+    </message>
+    <message>
+        <source>55comic: Could not download or restore %s: %s</source>
+        <translation>55comic: Could not download or restore %s: %s</translation>
+    </message>
+</context>
+<context>
+    <name>MainWindow</name>
+    <message>
+        <source>video</source>
+        <translation>video</translation>
+    </message>
+    <message>
+        <source>55comic: No available video episodes were found. Open a video detail URL and complete website verification if requested.</source>
+        <translation>55comic: No available video episodes were found. Open a video detail URL and complete website verification if requested.</translation>
+    </message>
+    <message>
+        <source>55comic: This video is unavailable or requires access from your account.</source>
+        <translation>55comic: This video is unavailable or requires access from your account.</translation>
+    </message>
+    <message>
+        <source>55comic: The video playback information is invalid or unsupported.</source>
+        <translation>55comic: The video playback information is invalid or unsupported.</translation>
+    </message>
+    <message>
+        <source>55comic: The video changed during download. Please try again.</source>
+        <translation>55comic: The video changed during download. Please try again.</translation>
+    </message>
+    <message>
+        <source>55comic: The video segment could not be decoded.</source>
+        <translation>55comic: The video segment could not be decoded.</translation>
+    </message>
+    <message>
+        <source>Skip existing video: %s</source>
+        <translation>Skip existing video: %s</translation>
+    </message>
+    <message>
+        <source>Downloading video: %s</source>
+        <translation>Downloading video: %s</translation>
+    </message>
+    <message>
+        <source>Saved video to: %s</source>
+        <translation>Saved video to: %s</translation>
+    </message>
+</context>
+<context>
+    <name>MainWindow</name>
+    <message>
+        <source>Xiuren: No albums were found. Open an album, tag or category URL and complete website verification if requested.</source>
+        <translation>Xiuren: No albums were found. Open an album, tag or category URL and complete website verification if requested.</translation>
+    </message>
+    <message>
+        <source>Xiuren: Could not load album list page: %s</source>
+        <translation>Xiuren: Could not load album list page: %s</translation>
+    </message>
+    <message>
+        <source>Xiuren: The album page could not be loaded.</source>
+        <translation>Xiuren: The album page could not be loaded.</translation>
+    </message>
+    <message>
+        <source>Xiuren: No full-size images were found on the album page.</source>
+        <translation>Xiuren: No full-size images were found on the album page.</translation>
+    </message>
+</context>
+<context>
+    <name>MainWindow</name>
+    <message>
+        <source>Parsing pages...</source>
+        <translation>Parsing pages...</translation>
+    </message>
+    <message>
+        <source>Parsing page %d / %d</source>
+        <translation>Parsing page %d / %d</translation>
+    </message>
+    <message>
+        <source>Parsing page %d / ?</source>
+        <translation>Parsing page %d / ?</translation>
+    </message>
+    <message>
+        <source>WEBTOON: Could not load chapter list page: %s</source>
+        <translation>WEBTOON: Could not load chapter list page: %s</translation>
+    </message>
+</context>
+<context>
+    <name>MainWindow</name>
+    <message>
+        <source>Image format</source>
+        <translation>Image format</translation>
+    </message>
+    <message>
+        <source>Keep unchanged</source>
+        <translation>Keep unchanged</translation>
+    </message>
+    <message>
+        <source>Could not save downloaded image %s as %s: %s</source>
+        <translation>Could not save downloaded image %s as %s: %s</translation>
+    </message>
+</context>
+<context>
+    <name>MainWindow</name>
+    <message>
+        <source>WNACG: The collection's book list could not be loaded.</source>
+        <translation>WNACG: The collection's book list could not be loaded.</translation>
+    </message>
+</context>
 </TS>

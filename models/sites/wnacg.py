@@ -10,14 +10,20 @@ from models.site import Site
 
 class WNACG(Site):
     URL_MATCH = ["wnacg.com", "wnacg.org", "wnacg.ru"]
-    ALBUM_PATH = re.compile(r"/photos-(?:index(?:-page-\d+)?|slide|slist|list|gallery)-aid-(\d+)\.html$")
+    ALBUM_PATH = re.compile(
+        r"/photos-(?:index(?:-page-\d+)?|slide|slist|list|gallery)-aid-(\d+)"
+        r"(?:-sid-(\d+))?(?:-page-\d+)?\.html$"
+    )
 
     def __init__(self, web_bot):
         super().__init__(web_bot)
         self._home_url = "https://www.wnacg.com"
         self._site_name = "WNACG"
-        self._sample_url = ["https://www.wnacg.com/photos-index-aid-404263.html"]
-        self._page_count = 0
+        self._sample_url = [
+            "https://www.wnacg.com/photos-index-aid-404263.html",
+            "https://www.wnacg.com/photos-index-aid-405160-page-1.html",
+        ]
+        self._page_counts = {}
 
     @classmethod
     def is_url_from_this_site(cls, url):
@@ -30,7 +36,7 @@ class WNACG(Site):
             match = self.ALBUM_PATH.fullmatch(parsed.path)
             if match:
                 self._home_url = urlunsplit((parsed.scheme, parsed.netloc, "", "", ""))
-                self._book_id = match.group(1)
+                self._book_id = match.group(2) or match.group(1)
                 return self._book_id
         return ""
 
@@ -38,7 +44,7 @@ class WNACG(Site):
         return urljoin(self._home_url, "/photos-index-aid-%s.html" % self._book_id)
 
     def parse_list(self):
-        self._page_count = 0
+        self._page_counts.clear()
         result = super().parse_list() or {}
         if not result.get("book"):
             result.setdefault("title", "")
@@ -67,9 +73,12 @@ class WNACG(Site):
 
     def get_book_item_list_from_html(self, html_code, url):
         soup = bs4.BeautifulSoup(html_code, "html.parser")
+        books = self._collection_books(soup, url)
+        if books:
+            return {"book": books}
         if not soup.select_one('#reader-btn, a[href*="photos-view-id-"], a[href*="photos-slide-aid-"]'):
             return {}
-        self._page_count = self._album_page_count(soup)
+        self._page_counts[self._book_id] = self._album_page_count(soup)
         return {
             "book": [
                 {
@@ -81,6 +90,77 @@ class WNACG(Site):
                 }
             ]
         }
+
+    def _collection_books(self, soup, url):
+        books, seen_books = [], set()
+        pending = {}
+        seen_pages = {self._index_page_number(url, self._book_id) or 1}
+        page_url = url
+        while not self._stop_flag:
+            # data-chid belongs to the collection's contents, whereas the
+            # reader button and recommendations also link to other albums.
+            for link in soup.select("a[data-chid][href]"):
+                book_url = urljoin(page_url, link["href"])
+                match = self.ALBUM_PATH.fullmatch(urlsplit(book_url).path)
+                if (
+                    not self.is_url_from_this_site(book_url)
+                    or not match
+                    or match.group(2) != self._book_id
+                    or link["data-chid"] != match.group(1)
+                    or match.group(1) in seen_books
+                ):
+                    continue
+                album_id = match.group(1)
+                seen_books.add(album_id)
+                title = " ".join((link.get_text(" ", strip=True) or link.get("title", "")).split())
+                number = re.match(r"第\s*(\d+)\s*[話话卷冊册集]", title)
+                books.append(
+                    {
+                        "title": title,
+                        "url": book_url,
+                        "ref": page_url,
+                        "index": number.group(1) if number else str(len(books) + 1),
+                        "is_single": False,
+                    }
+                )
+                counts = re.findall(r"(\d+)\s*(?:[Pp]\b|[頁页])", link.get("title", ""))
+                if counts:
+                    self._page_counts[album_id] = int(counts[-1])
+
+            if not books:
+                break
+            for link in soup.select(".paginator a[href]"):
+                candidate = urljoin(page_url, link["href"])
+                number = self._index_page_number(candidate, self._book_id)
+                if number is not None and number not in seen_pages:
+                    pending[number] = candidate
+            if not pending:
+                break
+            number = min(pending)
+            next_url = pending.pop(number)
+            seen_pages.add(number)
+            self.page_trigger.emit(str(number))
+            source = self._get_page(next_url, page_url)
+            if not source:
+                raise ValueError(TRSM("WNACG: The collection's book list could not be loaded."))
+            soup = bs4.BeautifulSoup(source, "html.parser")
+            if not soup.select_one("a[data-chid][href]"):
+                raise ValueError(TRSM("WNACG: The collection's book list could not be loaded."))
+            page_url = next_url
+        books.sort(key=lambda book: int(book["index"]))
+        return books
+
+    @classmethod
+    def _index_page_number(cls, url, album_id):
+        if not cls.is_url_from_this_site(url):
+            return None
+        path = urlsplit(url).path
+        match = cls.ALBUM_PATH.fullmatch(path)
+        if not path.startswith("/photos-index-") or not match or match.group(1) != album_id:
+            return None
+        # WNACG uses both index-page-N-aid-ID and index-aid-ID-page-N.
+        number = re.search(r"-page-(\d+)(?:-|\.html$)", path)
+        return max(1, int(number.group(1))) if number else 1
 
     @staticmethod
     def _album_page_count(soup):
@@ -144,8 +224,9 @@ class WNACG(Site):
         if not html_code:
             raise ValueError(TRSM("WNACG: The album page could not be loaded."))
         soup = bs4.BeautifulSoup(html_code, "html.parser")
-        expected = self._album_page_count(soup) or self._page_count
-        album_id = self._book_id or self.get_book_id_from_url(url)
+        match = self.ALBUM_PATH.fullmatch(urlsplit(url).path)
+        album_id = match.group(1) if match else self._book_id
+        expected = self._album_page_count(soup) or self._page_counts.get(album_id, 0)
         reader_url = urljoin(url, "/photos-slide-aid-%s.html" % album_id)
         reader_html = html_code
         if "/photos-index-" in urlsplit(url).path:
@@ -159,6 +240,10 @@ class WNACG(Site):
             reader_url = url
 
         reader = bs4.BeautifulSoup(reader_html or "", "html.parser")
+        match = self.ALBUM_PATH.fullmatch(urlsplit(reader_url).path)
+        if match:
+            album_id = match.group(1)
+            expected = self._album_page_count(reader) or self._page_counts.get(album_id, expected)
         data = self._reader_data(reader_html)
         if not isinstance(data, dict) or "page_url" not in data:
             item_url = urljoin(reader_url, "/photos-item-aid-%s.html" % album_id)
@@ -203,17 +288,22 @@ class WNACG(Site):
 
     def _index_image_pages(self, html_code, url, album_id):
         soup = bs4.BeautifulSoup(html_code, "html.parser")
-        page_numbers = {1}
-        pattern = re.compile(r"/photos-index-page-(\d+)-aid-%s\.html$" % re.escape(album_id))
+        page_urls = {1: url}
         for link in soup.select("a[href]"):
-            match = pattern.fullmatch(urlsplit(urljoin(url, link["href"])).path)
-            if match:
-                page_numbers.add(int(match.group(1)))
+            candidate = urljoin(url, link["href"])
+            number = self._index_page_number(candidate, album_id)
+            if number is not None:
+                page_urls[number] = candidate
+        suffix_pages = any(f"-aid-{album_id}-page-" in urlsplit(page_url).path for page_url in page_urls.values())
         pages, seen = [], set()
-        for number in range(1, max(page_numbers) + 1):
+        for number in range(1, max(page_urls) + 1):
             if self._stop_flag:
                 break
-            index_url = urljoin(url, "/photos-index-page-%d-aid-%s.html" % (number, album_id))
+            if suffix_pages:
+                path = "/photos-index-aid-%s-page-%d.html" % (album_id, number)
+            else:
+                path = "/photos-index-page-%d-aid-%s.html" % (number, album_id)
+            index_url = page_urls.get(number) or urljoin(url, path)
             if number != 1:
                 self.page_trigger.emit(str(number))
                 content = self._get_page(index_url, url)

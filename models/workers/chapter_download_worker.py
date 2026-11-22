@@ -8,7 +8,7 @@ from models.const import MY_CONFIG, TRSM
 class ChapterDownloadWorker(QThread):
     trigger = pyqtSignal(str, int, int, int, int)
 
-    def __init__(self, site, items, title="", current_type="", is_overwrite=False, parent=None):
+    def __init__(self, site, items, title="", current_type="", is_overwrite=False, parent=None, image_format=""):
         super().__init__(parent)
         self.site = site
         self.items = items
@@ -19,6 +19,7 @@ class ChapterDownloadWorker(QThread):
         self.finish_chapter = 0
         self.total_chapter = 0
         self.is_overwrite = is_overwrite
+        self.image_format = image_format
 
         self.stop_flag = False
         self.was_canceled = False
@@ -44,6 +45,7 @@ class ChapterDownloadWorker(QThread):
         self.finish_chapter = 0
         self.total_chapter = len(self.items)
         self.site.set_is_overwrite(self.is_overwrite)
+        self.site.set_image_format(self.image_format)
         page_sleep = float(MY_CONFIG.get("anti-ban", "page_sleep"))
 
         for idx, temp_item in enumerate(self.items):
