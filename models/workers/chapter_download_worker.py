@@ -2,7 +2,7 @@ from threading import Event
 
 from PyQt6.QtCore import QThread, pyqtSignal
 
-from models.const import MY_CONFIG, TRSM
+from models.const import TRSM
 
 
 class ChapterDownloadWorker(QThread):
@@ -30,7 +30,8 @@ class ChapterDownloadWorker(QThread):
         try:
             self.site.chapter_trigger.connect(self.chapter_trigger)
             connected = True
-            self._download_chapters()
+            with self.site.download_worker_pool():
+                self._download_chapters()
         except Exception as error:
             self.trigger.emit(str(error), self.finish_page, self.total_page, self.finish_chapter, self.total_chapter)
             self.stop()
@@ -46,7 +47,7 @@ class ChapterDownloadWorker(QThread):
         self.total_chapter = len(self.items)
         self.site.set_is_overwrite(self.is_overwrite)
         self.site.set_image_format(self.image_format)
-        page_sleep = float(MY_CONFIG.get("anti-ban", "page_sleep"))
+        page_sleep = self.site.get_anti_ban_sleep("page_sleep")
 
         for idx, temp_item in enumerate(self.items):
             if self.stop_flag:

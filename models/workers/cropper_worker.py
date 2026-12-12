@@ -29,6 +29,7 @@ class CropperWorker(QThread):
         self.sub_folders = sub_folders
         self.crop_mode = 1
         self.process_list = []
+        self.image_sizes = {}
 
     def run(self):
         try:
@@ -40,6 +41,7 @@ class CropperWorker(QThread):
 
     def _crop_files(self):
         self.process_list = []
+        self.image_sizes = {}
         self.trigger.emit(TRSM("Start checking, please wait"), 0, 0)
         self.current_action_count = 0
         self.total_action_count = 0
@@ -97,7 +99,7 @@ class CropperWorker(QThread):
         for file in un_cropped_image_files:
             from_file_full = os.path.join(full_folder, file)
             from_file_full = Path(from_file_full).as_posix()
-            img_width, img_height = util.get_image_size(from_file_full)
+            img_width, img_height = self.image_sizes[from_file_full]
             image_sizes.append([img_width, img_height])
             max_width = max(max_width, img_width)
 
@@ -117,11 +119,13 @@ class CropperWorker(QThread):
             for idx, file in enumerate(un_cropped_image_files, start=1):
                 from_file_full = os.path.join(full_folder, file)
                 from_file_full = Path(from_file_full).as_posix()
-                tmp_img = Image.open(from_file_full)
-                target_height = math.floor(max_width / tmp_img.size[0] * tmp_img.size[1])
-                if tmp_img.size[0] != max_width:
-                    tmp_img = tmp_img.resize((max_width, target_height))
-                final_all_image.paste(tmp_img, box=(0, current_y, max_width, current_y + target_height))
+                with Image.open(from_file_full) as tmp_img:
+                    target_height = math.floor(max_width / tmp_img.size[0] * tmp_img.size[1])
+                    if tmp_img.size[0] != max_width:
+                        with tmp_img.resize((max_width, target_height)) as resized:
+                            final_all_image.paste(resized, box=(0, current_y, max_width, current_y + target_height))
+                    else:
+                        final_all_image.paste(tmp_img, box=(0, current_y, max_width, current_y + target_height))
                 message = TRSM("Loaded page %s (%d/%d)") % (from_file_full, idx, len(un_cropped_image_files))
                 self.trigger.emit(message, self.current_action_count, self.total_action_count)
                 current_y += target_height
@@ -175,7 +179,7 @@ class CropperWorker(QThread):
                     from_file_full = os.path.join(self.from_folder, folder, file)
                     from_file_full = Path(from_file_full).as_posix()
 
-                    img_width, img_height = util.get_image_size(from_file_full)
+                    img_width, img_height = self.image_sizes[from_file_full]
                     if img_width / img_height >= pages_ratio_require:
                         to_file_1_full = os.path.join(self.from_folder, folder, target1)
                         to_file_2_full = os.path.join(self.from_folder, folder, target2)
@@ -297,34 +301,50 @@ class CropperWorker(QThread):
         full_folder = Path(full_folder).as_posix()
 
         files = sorted(os.listdir(full_folder))
-        filtered_files = [x for x in files if x.endswith(IMAGE_EXTS)]
+        filtered_files = []
+        for file in files:
+            if self.stop_flag:
+                break
+            full_file = Path(full_folder, file)
+            if not full_file.is_file() or util.get_ext(file) not in IMAGE_EXTS:
+                continue
+            size = util.get_readable_image_size(full_file)
+            if size is None:
+                self.trigger.emit(
+                    TRSM("Skipped invalid image: %s") % full_file.as_posix(),
+                    self.current_action_count,
+                    self.total_action_count,
+                )
+                continue
+            self.image_sizes[full_file.as_posix()] = size
+            filtered_files.append(file)
         return full_folder, filtered_files
 
     def _start_crop_image(self, from_file, to_file):
         if self.is_only_get_list:
             self.process_list.append({"from": from_file, "to": [to_file]})
             return False
-        img = Image.open(from_file)
-        width, height = img.size
-        ratio = width / height
-
-        for rule in self.methods["rules"]:
-            if rule["wh_ratio_from"] <= ratio <= rule["wh_ratio_to"]:
-                ext = util.get_ext(to_file)
-                img = img.crop(
-                    (
-                        int(rule["crop_x1"] * width),
-                        int(rule["crop_y1"] * height),
-                        int(rule["crop_x2"] * width),
-                        int(rule["crop_y2"] * height),
-                    )
-                )
-                if ext in ("jpg", "jpeg"):
-                    img.save(to_file, quality=int(MY_CONFIG.get("general", "jpg_quality")))
-                else:
-                    img.save(to_file)
-                if self.is_remove_source:
-                    os.remove(from_file)
-                return True
-
-        return False
+        cropped = False
+        with Image.open(from_file) as img:
+            width, height = img.size
+            ratio = width / height
+            for rule in self.methods["rules"]:
+                if rule["wh_ratio_from"] <= ratio <= rule["wh_ratio_to"]:
+                    ext = util.get_ext(to_file)
+                    with img.crop(
+                        (
+                            int(rule["crop_x1"] * width),
+                            int(rule["crop_y1"] * height),
+                            int(rule["crop_x2"] * width),
+                            int(rule["crop_y2"] * height),
+                        )
+                    ) as page:
+                        if ext in ("jpg", "jpeg"):
+                            page.save(to_file, quality=int(MY_CONFIG.get("general", "jpg_quality")))
+                        else:
+                            page.save(to_file)
+                    cropped = True
+                    break
+        if cropped and self.is_remove_source:
+            os.remove(from_file)
+        return cropped

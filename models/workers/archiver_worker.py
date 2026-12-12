@@ -1,3 +1,4 @@
+import io
 import os
 import shutil
 import subprocess
@@ -6,6 +7,8 @@ from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
 from docx import Document
+from docx.image.exceptions import InvalidImageStreamError, UnexpectedEndOfFileError, UnrecognizedImageError
+from docx.image.image import Image as DocxImage
 from ebooklib import epub
 from PIL import Image
 from PyQt6.QtCore import QThread, pyqtSignal
@@ -35,6 +38,8 @@ class ArchiverWorker(QThread):
         self.total_action_count = 0
         self.title = title
         self.rar_executable = rar_executable
+        self.archive_file_lists = {}
+        self.archive_image_sizes = {}
 
     def run(self):
         try:
@@ -56,9 +61,9 @@ class ArchiverWorker(QThread):
             for idx, folders_info in enumerate(self.folders_need_archive, start=1):
                 if self.stop_flag:
                     break
-                self._start_archive(folders_info)
+                archived = self._start_archive(folders_info)
                 self.current_action_count += 1
-                if not self.stop_flag:
+                if not self.stop_flag and archived is not False:
                     message = TRSM("Finish %s") % folders_info["to_file"]
                     self.trigger.emit(message, self.current_action_count, self.total_action_count)
 
@@ -99,6 +104,23 @@ class ArchiverWorker(QThread):
         return results
 
     def _start_archive(self, folder_info):
+        # Filter once before opening an output, including formats which would
+        # otherwise copy corrupt image bytes without ever decoding them.
+        self.archive_file_lists = {}
+        self.archive_image_sizes = {}
+        for folder in folder_info["folders"]:
+            self._get_archive_files(folder)
+            if self.stop_flag:
+                return False
+        if not self.archive_image_sizes and (
+            self.to_format != "zip" or not any(self.archive_file_lists.values())
+        ):
+            self.trigger.emit(
+                TRSM("Not images found to create %s") % folder_info["to_file"],
+                self.current_action_count,
+                self.total_action_count,
+            )
+            return False
         if self.to_format in ("cbz", "zip"):
             self._make_zip_from_multi_folder(folder_info["folders"], folder_info["to_file"])
         elif self.to_format == "cbr":
@@ -109,6 +131,29 @@ class ArchiverWorker(QThread):
             self._make_pdf_from_multi_folder(folder_info["folders"], folder_info["to_file"])
         elif self.to_format == "docx":
             self._make_docx_from_multi_folder(folder_info["folders"], folder_info["to_file"])
+
+    def _get_archive_files(self, folder):
+        if folder in self.archive_file_lists:
+            return self.archive_file_lists[folder]
+        source = Path(self.from_folder, folder)
+        files = []
+        for name in sorted(os.listdir(source)):
+            if self.stop_flag:
+                break
+            image = source / name
+            if util.get_ext(name) in IMAGE_EXTS:
+                size = util.get_readable_image_size(image)
+                if size is None:
+                    self.trigger.emit(
+                        TRSM("Skipped invalid image: %s") % image.as_posix(),
+                        self.current_action_count,
+                        self.total_action_count,
+                    )
+                    continue
+                self.archive_image_sizes[image.as_posix()] = size
+            files.append(name)
+        self.archive_file_lists[folder] = files
+        return files
 
     def _make_cbr_from_multi_folder(self, folders, cbr_file):
         if not self.rar_executable or not Path(self.rar_executable).is_file():
@@ -132,7 +177,9 @@ class ArchiverWorker(QThread):
                     return
                 source_folder = base / folder
                 images = [
-                    image for image in source_folder.iterdir() if image.is_file() and util.get_ext(image.name) in IMAGE_EXTS
+                    source_folder / name
+                    for name in self._get_archive_files(folder)
+                    if (source_folder / name).is_file() and util.get_ext(name) in IMAGE_EXTS
                 ]
                 images.sort(key=lambda image: (not image.name.lower().startswith("cover."), image.name))
                 for image in images:
@@ -216,7 +263,7 @@ class ArchiverWorker(QThread):
                 if self.stop_flag:
                     break
                 full_folder = os.path.join(self.from_folder, folder)
-                files = sorted(os.listdir(full_folder))
+                files = self._get_archive_files(folder)
                 name_prefix = "cover."
 
                 with_cover = [x for x in files if x.startswith(name_prefix)]
@@ -229,7 +276,7 @@ class ArchiverWorker(QThread):
                         if self.stop_flag:
                             break
                         if self.to_format == "cbz":
-                            if util.get_ext(filename) not in ("jpg", "png", "gif", "jpeg"):
+                            if util.get_ext(filename) not in IMAGE_EXTS:
                                 continue
 
                         full_file = os.path.join(full_folder, filename)
@@ -253,7 +300,7 @@ class ArchiverWorker(QThread):
             if self.stop_flag:
                 break
             full_folder = os.path.join(self.from_folder, folder)
-            files = sorted(os.listdir(full_folder))
+            files = self._get_archive_files(folder)
             name_prefix = "cover."
 
             with_cover = [x for x in files if x.startswith(name_prefix)]
@@ -270,9 +317,8 @@ class ArchiverWorker(QThread):
                     full_file = os.path.join(full_folder, filename)
                     full_file = Path(full_file).as_posix()
 
-                    tmp_image = Image.open(full_file)
-                    tmp_image = tmp_image.convert("RGB")
-                    images_datas.append(tmp_image)
+                    with Image.open(full_file) as tmp_image:
+                        images_datas.append(tmp_image.convert("RGB"))
 
                     message = TRSM("Adding %s") % full_file
                     self.trigger.emit(message, self.current_action_count, self.total_action_count)
@@ -306,7 +352,7 @@ class ArchiverWorker(QThread):
             if self.stop_flag:
                 break
             full_folder = os.path.join(self.from_folder, folder)
-            files = sorted(os.listdir(full_folder))
+            files = self._get_archive_files(folder)
             name_prefix = "cover."
             counter_in_folder = 1
             # add make section
@@ -377,7 +423,7 @@ class ArchiverWorker(QThread):
             if self.stop_flag:
                 break
             full_folder = os.path.join(self.from_folder, folder)
-            files = sorted(os.listdir(full_folder))
+            files = self._get_archive_files(folder)
             name_prefix = "cover."
 
             with_cover = [x for x in files if x.startswith(name_prefix)]
@@ -394,6 +440,19 @@ class ArchiverWorker(QThread):
                     full_file = os.path.join(full_folder, filename)
                     full_file = Path(full_file).as_posix()
 
+                    # Word's image parser has its own format restrictions. Read
+                    # the input before adding a section so a rejected page does
+                    # not leave an empty page or stop the rest of the archive.
+                    try:
+                        docx_image = DocxImage.from_file(full_file)
+                    except (OSError, InvalidImageStreamError, UnexpectedEndOfFileError, UnrecognizedImageError):
+                        self.trigger.emit(
+                            TRSM("Skipped invalid image: %s") % full_file,
+                            self.current_action_count,
+                            self.total_action_count,
+                        )
+                        continue
+
                     if len(images_files) > 0:
                         document.add_section(2)  # add new section with new page
 
@@ -403,12 +462,14 @@ class ArchiverWorker(QThread):
                     section.top_margin = 0
                     section.bottom_margin = 0
                     pixel2inch = 8000
-                    img_width, img_height = util.get_image_size(full_file)
+                    img_width, img_height = self.archive_image_sizes[full_file]
 
                     section.page_width = img_width * pixel2inch
                     section.page_height = img_height * pixel2inch
 
-                    document.add_picture(full_file, width=section.page_width, height=section.page_height)
+                    document.add_picture(
+                        io.BytesIO(docx_image.blob), width=section.page_width, height=section.page_height
+                    )
                     images_files.append(full_file)
 
                     message = TRSM("Adding %s") % full_file

@@ -188,3 +188,16 @@ def get_image_size(file_name):
         if width > 0 and height > 0:
             return [width, height]
     return [0, 0]
+
+
+def get_readable_image_size(file_name):
+    """Return dimensions only if the source page can actually be decoded."""
+    try:
+        with Image.open(file_name) as image:
+            image.load()
+            width, height = image.size
+            if width > 0 and height > 0:
+                return [width, height]
+    except (OSError, ValueError, SyntaxError, EOFError, Image.DecompressionBombError):
+        pass
+    return None

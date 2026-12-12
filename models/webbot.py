@@ -1,5 +1,7 @@
+import http.client
 import json
 import re
+import socket
 import ssl
 import string
 import threading
@@ -7,7 +9,7 @@ import urllib.request as url_request
 from http.cookiejar import Cookie, DefaultCookiePolicy
 from http.cookies import SimpleCookie
 from urllib.error import HTTPError
-from urllib.parse import quote, urlparse
+from urllib.parse import parse_qs, quote, urlparse
 
 
 class BrowserVerificationError(RuntimeError):
@@ -36,6 +38,41 @@ class _BrowserChallenge(Exception):
 class _NoRedirect(url_request.HTTPRedirectHandler):
     def redirect_request(self, request, response, code, message, headers, new_url):
         return None
+
+
+class _DNSFallbackHTTPSConnection(http.client.HTTPSConnection):
+    def __init__(self, host, dns_resolver, **kwargs):
+        super().__init__(host, **kwargs)
+        create_connection = self._create_connection
+
+        def connect(address, *args, **options):
+            try:
+                return create_connection(address, *args, **options)
+            except socket.gaierror as error:
+                addresses = dns_resolver(address[0])
+                if not addresses:
+                    raise error
+                for ip in addresses:
+                    try:
+                        return create_connection((ip, address[1]), *args, **options)
+                    except OSError as connection_error:
+                        error = connection_error
+                raise error
+
+        # Keep HTTPSConnection's original hostname for Host, SNI and TLS checks.
+        self._create_connection = connect
+
+
+class _DNSFallbackHTTPSHandler(url_request.HTTPSHandler):
+    def __init__(self, dns_resolver):
+        super().__init__(context=ssl.create_default_context())
+        self._dns_resolver = dns_resolver
+
+    def https_open(self, request):
+        def connection(host, **kwargs):
+            return _DNSFallbackHTTPSConnection(host, dns_resolver=self._dns_resolver, **kwargs)
+
+        return self.do_open(connection, request, context=self._context)
 
 
 class WebBot(object):
@@ -114,6 +151,7 @@ class WebBot(object):
         cancel_check=None,
         data=None,
         follow_redirects=True,
+        dns_resolver=None,
     ):
         accept = next((str(value).lower() for name, value in (headers or {}).items() if name.lower() == "accept"), "")
         tmp_response = self.get_web_content_raw(
@@ -128,6 +166,7 @@ class WebBot(object):
             cancel_check=cancel_check,
             data=data,
             follow_redirects=follow_redirects,
+            dns_resolver=dns_resolver,
         )
         if tmp_response:
             tmp_content = tmp_response.decode(code_page, "ignore")
@@ -154,6 +193,7 @@ class WebBot(object):
         data=None,
         send_cookies=True,
         follow_redirects=True,
+        dns_resolver=None,
     ):
         try_count = 0
         origin = self._origin(url)
@@ -193,7 +233,10 @@ class WebBot(object):
                     )
 
                 opener = self._build_opener(
-                    scheme=parsed_uri.scheme, send_cookies=send_cookies, follow_redirects=follow_redirects
+                    scheme=parsed_uri.scheme,
+                    send_cookies=send_cookies,
+                    follow_redirects=follow_redirects,
+                    dns_resolver=dns_resolver,
                 )
                 try:
                     with opener.open(tmp_req, timeout=self._time_out) as response:
@@ -261,7 +304,9 @@ class WebBot(object):
         return (
             cls._origin(requested) == cls._origin(actual)
             and left.path.rstrip("/") == right.path.rstrip("/")
-            and left.query == right.query
+            # QUrl's display form decodes CJK text, and sites may reorder query
+            # keys. Compare their values while retaining blank/repeated values.
+            and parse_qs(left.query, keep_blank_values=True) == parse_qs(right.query, keep_blank_values=True)
         )
 
     def request_browser_session(self, url, instructions="", cancel_check=None):
@@ -352,8 +397,8 @@ class WebBot(object):
         self._proxy_index = 0
         return ""
 
-    def _build_opener(self, scheme, send_cookies=True, follow_redirects=True):
-        handlers = [self._https_handler]
+    def _build_opener(self, scheme, send_cookies=True, follow_redirects=True, dns_resolver=None):
+        handlers = [_DNSFallbackHTTPSHandler(dns_resolver) if dns_resolver is not None else self._https_handler]
         if send_cookies:
             handlers.append(self._cookie_processor)
         if not follow_redirects:

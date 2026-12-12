@@ -1,3 +1,4 @@
+import logging
 import os
 from pathlib import Path
 
@@ -17,6 +18,9 @@ from models.controllers.translator.PhotoViewer import PhotoViewer
 from models.controllers.translator.Translator import TranslationError, TranslatorEngine
 from models.controllers.translator.Writer import Writer
 from uis import translator_window
+
+
+logger = logging.getLogger(__name__)
 
 
 class TranslatorWindowController(QtWidgets.QMainWindow):
@@ -311,6 +315,8 @@ class TranslatorWindowController(QtWidgets.QMainWindow):
             self.on_file_display_preview()
         else:
             result_image = self.get_result_image()
+            if result_image is None:
+                return
             result_q_pixmap = self.p_image_to_q_pixmap(result_image)
             self.current_preview_viewer.set_pixmap_photo(result_q_pixmap)
             self.current_preview_viewer.set_transform(
@@ -318,11 +324,15 @@ class TranslatorWindowController(QtWidgets.QMainWindow):
             )
 
     def on_file_save_and_next(self):
+        if not self.current_image_file:
+            return
+        result_image = self.get_result_image()
+        if result_image is None:
+            return
         target_image_file = os.path.join(self.to_folder, self.image_list[self.current_image_index])
         target_image_file = Path(target_image_file).as_posix()
         target_image_path = os.path.dirname(target_image_file)
         Path(target_image_path).mkdir(parents=True, exist_ok=True)
-        result_image = self.get_result_image()
         ext = util.get_ext(target_image_file)
         if ext in ["jpg", "jpeg"]:
             result_image = result_image.convert("RGB")
@@ -431,6 +441,7 @@ class TranslatorWindowController(QtWidgets.QMainWindow):
         self.from_folder = ""
         self.to_folder = ""
         self.image_list = []
+        self.current_image_index = -1
         self.ui.actionBubbleDetect.setEnabled(False)
         self.ui.actionManualAddBubble.setEnabled(False)
         self.ui.actionOCRAllBubble.setEnabled(False)
@@ -466,9 +477,18 @@ class TranslatorWindowController(QtWidgets.QMainWindow):
             util.msg_box(TRSM("Please select a folder with contain at least one image"), self)
 
     def start_load_image(self):
-        self.current_image_file = os.path.join(self.from_folder, self.image_list[self.current_image_index])
-        self.current_image_file = Path(self.current_image_file).as_posix()
-        current_q_pixmap = QtGui.QPixmap(self.current_image_file)
+        while 0 <= self.current_image_index < len(self.image_list):
+            current_file = Path(self.from_folder, self.image_list[self.current_image_index]).as_posix()
+            if util.get_readable_image_size(current_file) is not None:
+                current_q_pixmap = QtGui.QPixmap(current_file)
+                if not current_q_pixmap.isNull():
+                    self.current_image_file = current_file
+                    break
+            logger.warning("Skipping invalid translator image: %s", current_file)
+            self.image_list.pop(self.current_image_index)
+        else:
+            self.close_folder()
+            return
 
         self.current_photo_viewer.set_pixmap_photo(current_q_pixmap)
         self.current_preview_viewer.set_pixmap_photo(current_q_pixmap)
@@ -499,6 +519,12 @@ class TranslatorWindowController(QtWidgets.QMainWindow):
         self.ui.cbx_text_style.setCurrentIndex(item.text_style_index)
 
     def get_result_image(self):
+        if not self.current_image_file:
+            return None
+        if util.get_readable_image_size(self.current_image_file) is None:
+            logger.warning("Skipping invalid translator image: %s", self.current_image_file)
+            self.try_load_next_image()
+            return None
         tmp_writer = Writer()
         tmp_writer.load_image_from_file(self.current_image_file)
         # QGraphicsScene lists the topmost item first; paint bottom to top so

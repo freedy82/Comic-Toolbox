@@ -315,7 +315,7 @@ class DownloaderController(object):
             self.ui.cbx_downloader_type.blockSignals(True)
             self.ui.cbx_downloader_type.clear()
             self.type_list = []
-            for item_type in ("chapter", "book", "extra", "video"):
+            for item_type in ("chapter", "uncensored_chapter", "book", "extra", "video"):
                 if self.item_list.get(item_type):
                     self.type_list.append(item_type)
                     self.ui.cbx_downloader_type.addItem(TRSM(item_type))
@@ -371,11 +371,14 @@ class DownloaderController(object):
     def check_is_downloaded(self, sub_title, item=None):
         download_folder = MY_CONFIG.get("general", "download_folder")
         series_title = self.ui.txt_downloader_title.text()
+        if item:
+            series_title = item.get("folder_title", series_title)
         if item and item.get("is_single"):
-            folder_title = comic_folder_name(item.get("folder_title", series_title))
+            folder_title = comic_folder_name(series_title)
             return os.path.isdir(os.path.join(download_folder, folder_title))
         series_title = comic_folder_name(series_title)
-        folder = self.current_type + "-" + sub_title
+        folder_type = "chapter" if self.current_type == "uncensored_chapter" else self.current_type
+        folder = folder_type + "-" + sub_title
         full_path = Path(os.path.join(download_folder, series_title, folder)).as_posix()
         if self.current_type == "video":
             return os.path.isfile(full_path + ".mp4")

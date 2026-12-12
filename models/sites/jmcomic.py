@@ -13,19 +13,41 @@ from urllib.parse import unquote, urljoin, urlsplit, urlunsplit
 import bs4
 from PIL import Image
 
-from models.const import MY_CONFIG, TRSM
+from models.const import TRSM
 from models.site import Site
 from models.webbot import BrowserVerificationError
 
 
 class JMComic(Site):
     URL_MATCH = ["18comic.vip", "18comic.org"]
+    SEARCH_CONFIG = {
+        "name": "18comic (18comic.vip)",
+        "path": "/search/photos",
+        "keyword_parameter": "search_query",
+        "parameters": {"main_tag": "0"},
+        "page_parameter": "page",
+        "result_selector": '.list-col .thumb-overlay > a[href*="/album/"]',
+        "title_selector": "img",
+        "title_attribute": "alt",
+        "result_path": r"/album/[1-9]\d*(?:/[^/]+)?/?",
+    }
 
     def __init__(self, web_bot):
         super().__init__(web_bot)
         self._home_url = "https://18comic.vip"
         self._site_name = "18comic (JMComic)"
         self._sample_url = ["https://18comic.vip/album/1255565", "https://18comic.vip/album/1490368"]
+
+    def get_search_soup(self, source):
+        return self._soup(source)
+
+    def get_search_result_url(self, candidate):
+        result = super().get_search_result_url(candidate)
+        if not result:
+            return ""
+        parsed = urlsplit(result)
+        album_id = parsed.path.split("/")[2]
+        return parsed._replace(path=f"/album/{album_id}").geturl()
 
     @classmethod
     def is_url_from_this_site(cls, url):
@@ -279,32 +301,30 @@ class JMComic(Site):
                 if not strips or getattr(original, "is_animated", False):
                     temporary.write_bytes(data)
                 else:
+                    source_format = original.format
                     with self._restore_image(original, strips) as restored:
-                        if target.suffix.lower() in (".jpg", ".jpeg"):
+                        if self._image_format:
+                            self._save_forced_image(restored, temporary)
+                        elif source_format == "JPEG":
                             with restored.convert("RGB") as rgb:
-                                rgb.save(temporary, quality=95, subsampling=0)
-                        elif target.suffix.lower() == ".webp":
-                            restored.save(temporary, lossless=True)
+                                rgb.save(temporary, format="JPEG", quality=95, subsampling=0)
+                        elif source_format == "WEBP":
+                            restored.save(temporary, format="WEBP", lossless=True)
                         else:
-                            restored.save(temporary)
+                            restored.save(temporary, format=source_format)
             if self._stop_flag:
                 return None
             # Publish only complete, restored pages. Failed downloads never
             # leave a scrambled or partial file that a subsequent run skips.
             os.replace(temporary, target)
             temporary = None
-            delay = float(MY_CONFIG.get("anti-ban", "image_sleep"))
+            delay = self.get_anti_ban_sleep("image_sleep")
             if delay > 0:
                 time.sleep(delay)
             return target.as_posix()
         except BrowserVerificationError:
             self.stop()
             raise
-        except Exception as error:
-            self.stop()
-            message = TRSM("18comic: Could not download or restore %s: %s") % (image_url, str(error))
-            self.chapter_trigger.emit(message, self._current_finish_download, self._final_total_download)
-            return None
         finally:
             if temporary is not None:
                 temporary.unlink(missing_ok=True)

@@ -1274,6 +1274,18 @@
         <source>Could not save downloaded image %s as %s: %s</source>
         <translation>无法将下载的图片 %s 保存为 %s：%s</translation>
     </message>
+    <message>
+        <source>Could not save downloaded image %s: %s</source>
+        <translation>无法保存下载的图片 %s：%s</translation>
+    </message>
+    <message>
+        <source>Retrying unreadable image %s (%d/%d): %s</source>
+        <translation>正在重试无法读取的图片 %s（%d/%d）：%s</translation>
+    </message>
+    <message>
+        <source>Skipped failed image: %s (%d/%d)</source>
+        <translation>已跳过失败的图片：%s（%d/%d）</translation>
+    </message>
 </context>
 <context>
     <name>MainWindow</name>
@@ -1331,6 +1343,114 @@
     <message>
         <source>RAR did not produce a valid RAR archive.</source>
         <translation>RAR 未生成有效的 RAR 压缩文件。</translation>
+    </message>
+</context>
+<context>
+    <name>MainWindow</name>
+    <message>
+        <source>Hitomi: Open a gallery or reader URL.</source>
+        <translation>Hitomi：请打开画廊或阅读器网址。</translation>
+    </message>
+    <message>
+        <source>Hitomi: The gallery could not be loaded.</source>
+        <translation>Hitomi：无法加载画廊。</translation>
+    </message>
+    <message>
+        <source>Hitomi: The reader's image server could not be found.</source>
+        <translation>Hitomi：找不到阅读器的图片服务器。</translation>
+    </message>
+    <message>
+        <source>Hitomi: The gallery metadata or page list is invalid.</source>
+        <translation>Hitomi：画廊资料或页面列表无效。</translation>
+    </message>
+    <message>
+        <source>Hitomi: The image server routing format has changed.</source>
+        <translation>Hitomi：图片服务器的路由格式已更改。</translation>
+    </message>
+    <message>
+        <source>Hitomi: Could not load the image server data: %s</source>
+        <translation>Hitomi：无法加载图片服务器资料：%s</translation>
+    </message>
+    <message>
+        <source>Hitomi: Could not resolve the image server: %s</source>
+        <translation>Hitomi：无法解析图片服务器域名：%s</translation>
+    </message>
+    <message>
+        <source>Hitomi: The server did not return a page image.</source>
+        <translation>Hitomi：服务器未返回页面图片。</translation>
+    </message>
+    <message>
+        <source>Hitomi: Could not download a page: %s</source>
+        <translation>Hitomi：无法下载页面：%s</translation>
+    </message>
+</context>
+<context>
+    <name>MainWindow</name>
+    <message>
+        <source>Skipped invalid image: %s</source>
+        <translation>已跳过无效图片：%s</translation>
+    </message>
+</context>
+<context>
+    <name>MainWindow</name>
+    <message>
+        <source>ITsACG: Open a gallery, reader or search URL.</source>
+        <translation>ITsACG：请打开作品详情、阅读器或搜索网址。</translation>
+    </message>
+    <message>
+        <source>ITsACG: The gallery could not be loaded.</source>
+        <translation>ITsACG：无法加载作品详情。</translation>
+    </message>
+    <message>
+        <source>ITsACG: No readable chapters were found. Check that this gallery is accessible.</source>
+        <translation>ITsACG：找不到可阅读的章节，请确认可以访问此作品。</translation>
+    </message>
+    <message>
+        <source>ITsACG: The reader page could not be loaded.</source>
+        <translation>ITsACG：无法加载阅读页面。</translation>
+    </message>
+    <message>
+        <source>ITsACG: No complete image list was found on the reader page.</source>
+        <translation>ITsACG：阅读页面中没有完整的图片列表。</translation>
+    </message>
+</context>
+<context>
+    <name>MainWindow</name>
+    <message>
+        <source>uncensored_chapter</source>
+        <translation>无修正章节</translation>
+    </message>
+    <message>
+        <source>ITsACG: Could not load search results page: %s</source>
+        <translation>ITsACG：无法加载搜索结果页面：%s</translation>
+    </message>
+    <message>
+        <source>ITsACG: Could not load the chapter list for %s.</source>
+        <translation>ITsACG：无法加载 %s 的章节列表。</translation>
+    </message>
+</context>
+<context>
+    <name>MainWindow</name>
+    <message><source>Searcher</source><translation>搜索器</translation></message>
+    <message><source>Keyword</source><translation>关键词</translation></message>
+    <message><source>Site</source><translation>网站</translation></message>
+    <message><source>Search</source><translation>搜索</translation></message>
+    <message><source>All supported sites</source><translation>所有支持的网站</translation></message>
+    <message><source>Add to Downloader</source><translation>添加到下载器</translation></message>
+    <message><source>Enter a comic title or keyword</source><translation>输入漫画名称或关键词</translation></message>
+    <message><source>Enter a keyword to search supported sites.</source><translation>输入关键词以搜索支持的网站。</translation></message>
+    <message><source>Searching %s...</source><translation>正在搜索 %s…</translation></message>
+    <message><source>Searching...</source><translation>正在搜索…</translation></message>
+    <message><source>Search canceled.</source><translation>已取消搜索。</translation></message>
+    <message><source>Search complete: %d result(s).</source><translation>搜索完成：%d 个结果。</translation></message>
+    <message><source>Downloader is busy. Wait for the current operation to finish.</source><translation>下载器正在忙碌，请等待当前操作完成。</translation></message>
+    <message><source>Could not load search results.</source><translation>无法加载搜索结果。</translation></message>
+</context>
+<context>
+    <name>MainWindow</name>
+    <message>
+        <source>Hitomi: The search index could not be read.</source>
+        <translation>Hitomi：无法读取搜索索引。</translation>
     </message>
 </context>
 </TS>

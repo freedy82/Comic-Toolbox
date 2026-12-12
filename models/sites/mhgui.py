@@ -1,7 +1,7 @@
 import html
 import json
 import re
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import quote, unquote, urljoin, urlsplit
 
 import lzstring
 from bs4 import BeautifulSoup
@@ -11,6 +11,12 @@ from models.site import Site
 
 class MHGui(Site):
     URL_MATCH = ["manhuagui.com", "mhgui.com"]
+    SEARCH_CONFIG = {
+        "name": "Manhuagui (manhuagui.com)",
+        "origin": "https://www.manhuagui.com",
+        "result_selector": ".book-detail dt > a[href]",
+        "result_path": r"/comic/[1-9]\d*/?",
+    }
 
     def __init__(self, web_bot):
         super().__init__(web_bot)
@@ -19,6 +25,28 @@ class MHGui(Site):
         self._default_image_format = "webp"
         self._sample_url = ["https://www.mhgui.com/comic/19430/", "https://www.manhuagui.com/comic/28004/"]
         self._image_url_prefix = "https://i.hamreus.com"
+
+    def get_search_url(self, keyword, page=1):
+        suffix = f"_p{page}" if page > 1 else ""
+        return f"{self.SEARCH_CONFIG['origin']}/s/{quote(keyword, safe='')}{suffix}.html"
+
+    def _is_search_site_url(self, candidate):
+        parsed = urlsplit(candidate)
+        return (
+            parsed.scheme in ("http", "https")
+            and (parsed.hostname or "").removeprefix("www.") in self.URL_MATCH
+            and not parsed.username
+            and not parsed.password
+        )
+
+    def get_search_next_page(self, soup, url, keyword, page, results):
+        if results:
+            next_path = unquote(urlsplit(self.get_search_url(keyword, page + 1)).path)
+            for link in soup.select("#AspNetPagerResult a[href]"):
+                candidate = urljoin(url, link["href"])
+                if self._is_search_site_url(candidate) and unquote(urlsplit(candidate).path) == next_path:
+                    return page + 1
+        return None
 
     def get_book_id_from_url(self, url):
         pattern_book_id = re.compile(r"//(.*?)gui.com/comic/([^/]*)(/?)")

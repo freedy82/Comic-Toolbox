@@ -63,6 +63,8 @@ class ReaderWindowController(QtWidgets.QMainWindow):
         self.btn_free_width = QtWidgets.QToolButton(self.ui.tb_main)
         self.btn_num_column = QtWidgets.QToolButton(self.ui.tb_main)
         self.btn_page_gap = QtWidgets.QToolButton(self.ui.tb_main)
+        self.fit_actions = [self.ui.actionFitHeight, self.ui.actionFitWidth, self.ui.actionFitBoth]
+        self.free_width_actions = {}
 
         self.bookmark_controller = BookmarkWindowController(self.app, self, self, is_reader=True)
         self.auto_play_timer = QTimer(self)
@@ -133,14 +135,18 @@ class ReaderWindowController(QtWidgets.QMainWindow):
             QtGui.QPixmap(":/icon/fit-width-num"), QtGui.QIcon.Mode.Normal, QtGui.QIcon.State.Off
         )
         self.btn_free_width.setIcon(q_free_width_icon)
+        self.btn_free_width.setCheckable(True)
         self.btn_free_width.setToolTip(TRSM("Fit Width") + "...")
         self.btn_free_width.setPopupMode(QtWidgets.QToolButton.ToolButtonPopupMode.InstantPopup)
         self.ui.tb_main.insertWidget(self.ui.actionPageModeSingle, self.btn_free_width)
         self.ui.tb_main.insertSeparator(self.ui.actionPageModeSingle)
-        menu_fit_width = QtWidgets.QMenu()
+        menu_fit_width = QtWidgets.QMenu(self.btn_free_width)
         for tmp_width_percent in self.FREE_WIDTH:
-            self.create_submenu_action_of_free_width(menu_fit_width, tmp_width_percent, q_free_width_icon)
+            self.create_submenu_action_of_free_width(menu_fit_width, tmp_width_percent)
         self.btn_free_width.setMenu(menu_fit_width)
+        menu_fit_width.aboutToShow.connect(self.update_page_fit_button)
+        menu_fit_width.aboutToHide.connect(self.update_page_fit_button)
+        self.update_page_fit_button()
 
         # insert num column page
         q_num_column_icon = QtGui.QIcon()
@@ -242,6 +248,7 @@ class ReaderWindowController(QtWidgets.QMainWindow):
             tmp_action.setText(TRSM("Fit Width") + ": " + str(self.FREE_WIDTH[tmp_index]) + "%")
         for tmp_index, tmp_action in enumerate(self.btn_page_gap.menu().actions()):
             tmp_action.setText(TRSM("Page gap") + ": " + str(self.PAGE_GAPS[tmp_index]))
+        self.update_page_fit_button()
 
     # override
     def show(self):
@@ -398,8 +405,8 @@ class ReaderWindowController(QtWidgets.QMainWindow):
         if self.scroll_flow == ScrollFlow.UP_DOWN:
             x = self.ui.scrollArea.horizontalScrollBar().value()
             y = self.ui.scrollArea.verticalScrollBar().value()
-            w = self.ui.scrollArea.frameGeometry().width()
-            h = self.ui.scrollArea.frameGeometry().height()
+            w = self.ui.scrollArea.viewport().width()
+            h = self.ui.scrollArea.viewport().height()
             current_visible_frame = QtCore.QRect(x, y, w, h)
             found_row = ReaderScrollBarHelper.found_row_of_scroll_area(current_visible_frame, self.ui.layout_main)
 
@@ -418,15 +425,20 @@ class ReaderWindowController(QtWidgets.QMainWindow):
             self.ui.actionScrollFlowUpDown.setChecked(True)
 
     def update_page_fit_button(self):
-        self.ui.actionFitHeight.setChecked(False)
-        self.ui.actionFitWidth.setChecked(False)
-        self.ui.actionFitBoth.setChecked(False)
-        if self.page_fit == PageFit.HEIGHT:
-            self.ui.actionFitHeight.setChecked(True)
-        elif self.page_fit == PageFit.WIDTH:
-            self.ui.actionFitWidth.setChecked(True)
-        elif self.page_fit == PageFit.BOTH:
-            self.ui.actionFitBoth.setChecked(True)
+        active = {
+            PageFit.HEIGHT: self.ui.actionFitHeight,
+            PageFit.WIDTH: self.ui.actionFitWidth,
+            PageFit.BOTH: self.ui.actionFitBoth,
+            PageFit.WIDTH_FREE: self.free_width_actions.get(self.current_free_width),
+        }.get(self.page_fit)
+        # Match Multi Page's native checkmarks; the current fit enum keeps
+        # these actions mutually exclusive without radio-style indicators.
+        for action in self.fit_actions:
+            action.setChecked(action is active)
+        self.btn_free_width.setChecked(self.page_fit == PageFit.WIDTH_FREE)
+        self.btn_free_width.setToolTip(
+            TRSM("Fit Width") + (": %d%%" % self.current_free_width if self.page_fit == PageFit.WIDTH_FREE else "...")
+        )
 
     def update_page_mode_button(self):
         self.ui.actionPageModeSingle.setChecked(False)
@@ -469,13 +481,15 @@ class ReaderWindowController(QtWidgets.QMainWindow):
             new_page_fit == PageFit.WIDTH_FREE and new_free_width != self.current_free_width
         ):
             self.page_fit = new_page_fit
-            self.current_free_width = new_free_width
+            if new_page_fit == PageFit.WIDTH_FREE:
+                self.current_free_width = new_free_width
             self.update_page_fit_button()
+            page_index = self.current_page_index
             self.update_images_size()
             if self.scroll_flow == ScrollFlow.UP_DOWN:
-                self.go_page_index(self.current_page_index)
+                self.go_page_index(page_index)
             MY_CONFIG.set("reader", "page_fit", str(self.page_fit.name))
-            MY_CONFIG.set("reader", "free_width", str(new_free_width))
+            MY_CONFIG.set("reader", "free_width", str(self.current_free_width))
             MY_CONFIG.save()
         else:
             self.update_page_fit_button()
@@ -593,6 +607,8 @@ class ReaderWindowController(QtWidgets.QMainWindow):
         self.current_double_image_list = list2
         self.current_triple_image_list = list3
         self.current_quadruple_image_list = list4
+        # Keep bookmarks and subsequent reader operations on readable pages too.
+        self.image_list[self.current_path_index]["files"] = [row[0] for row in list1]
 
     def update_folder_combo_box_list(self):
         self.cbx_folders.blockSignals(True)
@@ -610,11 +626,13 @@ class ReaderWindowController(QtWidgets.QMainWindow):
         target_list = self.get_current_target_list()
         self.slider_pages.blockSignals(True)
         self.slider_pages.setMinimum(0)
-        self.slider_pages.setMaximum(len(target_list) - 1)
+        self.slider_pages.setMaximum(max(0, len(target_list) - 1))
         self.slider_pages.setValue(self.current_page_index)
         self.slider_pages.setTickInterval(self.slider_pages.maximum() // 8)
+        self.slider_pages.setEnabled(bool(target_list))
         self.slider_pages.blockSignals(False)
-        self.slider_pages.setToolTip("%d / %d" % (self.slider_pages.value() + 1, self.slider_pages.maximum() + 1))
+        current_page = self.slider_pages.value() + 1 if target_list else 0
+        self.slider_pages.setToolTip("%d / %d" % (current_page, len(target_list)))
 
     def clean_all_images(self):
         for i in reversed(range(self.ui.layout_main.count())):
@@ -629,7 +647,7 @@ class ReaderWindowController(QtWidgets.QMainWindow):
         target_image_list = []
         if self.scroll_flow == ScrollFlow.LEFT_RIGHT:
             tmp_target_list = self.get_current_target_list()
-            if self.current_page_index < len(tmp_target_list):
+            if 0 <= self.current_page_index < len(tmp_target_list):
                 target_image_list = [tmp_target_list[self.current_page_index]]
         elif self.scroll_flow == ScrollFlow.UP_DOWN:
             target_image_list = self.get_current_target_list()
@@ -658,17 +676,38 @@ class ReaderWindowController(QtWidgets.QMainWindow):
         # current viewport capacity without subtracting those bars twice.
         area_size = self.ui.scrollArea.maximumViewportSize()
         self.image_area_size = area_size
+        vertical = self.scroll_flow == ScrollFlow.UP_DOWN
+        contents = self.ui.scrollAreaWidgetContents
+        if vertical:
+            # A long comic can exceed QLayout's aggregate size limit. Keep
+            # the grid as page metadata, and position the vertical canvas
+            # directly so every label retains its complete scaled height.
+            self.ui.gridLayout.setEnabled(False)
+            self.ui.layout_main.setEnabled(False)
+            self.ui.scrollArea.setWidgetResizable(False)
+        else:
+            contents.setMinimumSize(0, 0)
+            contents.setMaximumSize(16777215, 16777215)
+            self.ui.gridLayout.setEnabled(True)
+            self.ui.layout_main.setEnabled(True)
+            self.ui.scrollArea.setWidgetResizable(True)
         total_width, total_height = ReaderImageProcess.update_image_size_inner(
             area_size,
             self.page_mode,
             self.page_fit,
             self.scroll_flow,
-            self.pages_ratio_require,
             self.ui.layout_main,
             self.ui.scrollArea,
             self.current_page_gap,
             self.current_free_width,
         )
+
+        if vertical:
+            # QScrollArea derives the ranges from the real canvas size,
+            # including page gaps, instead of a separately estimated sum.
+            return
+        self.ui.layout_main.activate()
+        self.ui.gridLayout.activate()
 
         # fix the scroll bar update delay
         if total_height - area_size.height() > 0:
@@ -726,7 +765,7 @@ class ReaderWindowController(QtWidgets.QMainWindow):
             self.update_folder_combo_box_index()
             self.update_current_image_list_from_path_index()
             current_target_list = self.get_current_target_list()
-            self.current_page_index = len(current_target_list) - 1
+            self.current_page_index = max(0, len(current_target_list) - 1)
             self.update_images()
             self.go_page_end()
             self.auto_play_timer_reset_time()
@@ -792,6 +831,7 @@ class ReaderWindowController(QtWidgets.QMainWindow):
     def update_background(self):
         reader_background = MY_CONFIG.get("reader", "background")
         self.ui.scrollAreaWidgetContents.setStyleSheet("background-color:" + reader_background + ";")
+        self.ui.scrollArea.viewport().setStyleSheet("background-color:" + reader_background + ";")
 
     def update_auto_play_progress_color(self):
         color = QColor(MY_CONFIG.get("reader", "auto_play_pgb_color"))
@@ -936,10 +976,11 @@ class ReaderWindowController(QtWidgets.QMainWindow):
         action_page_gap_tmp.triggered.connect(lambda: self.set_reader_page_gap(gap))
         return action_page_gap_tmp
 
-    def create_submenu_action_of_free_width(self, menu_parent, free_width, icon_free_width):
+    def create_submenu_action_of_free_width(self, menu_parent, free_width):
         action_free_width_tmp = menu_parent.addAction(TRSM("Fit Width") + ": " + str(free_width) + "%")
-        action_free_width_tmp.setIcon(icon_free_width)
         action_free_width_tmp.setCheckable(True)
+        self.fit_actions.append(action_free_width_tmp)
+        self.free_width_actions[free_width] = action_free_width_tmp
         action_free_width_tmp.triggered.connect(lambda: self.change_page_fit(PageFit.WIDTH_FREE, free_width))
         return action_free_width_tmp
 

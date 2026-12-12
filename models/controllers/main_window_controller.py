@@ -26,6 +26,7 @@ from models.controllers.cropper_controller import CropperController
 from models.controllers.downloader_controller import DownloaderController
 from models.controllers.help_window_controller import HelpWindowController
 from models.controllers.reader_window_controller import ReaderWindowController
+from models.controllers.searcher_controller import SearcherController
 from models.controllers.settings_controller import SettingsController
 from models.controllers.translator_window_controller import TranslatorWindowController
 from models.theme import apply_native_layout, apply_theme, empty_menu_icon
@@ -52,6 +53,7 @@ class MainWindowController(QtWidgets.QMainWindow):
         self.disambiguateTimer = None
         self.setup_control()
         self.downloader_controller = DownloaderController(app=app, ui=self.ui, main_controller=self)
+        self.searcher_controller = SearcherController(app=app, ui=self.ui, main_controller=self)
         self.converter_controller = ConverterController(app=app, ui=self.ui, main_controller=self)
         self.cropper_controller = CropperController(app=app, ui=self.ui, main_controller=self)
         self.archiver_controller = ArchiverController(app=app, ui=self.ui, main_controller=self)
@@ -222,6 +224,7 @@ class MainWindowController(QtWidgets.QMainWindow):
         self.ui.retranslateUi(self)
 
         self.downloader_controller.retranslateUi()
+        self.searcher_controller.retranslateUi()
         self.converter_controller.retranslateUi()
         self.cropper_controller.retranslateUi()
         self.archiver_controller.retranslateUi()

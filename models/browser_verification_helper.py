@@ -30,6 +30,7 @@ class BrowserSession(QtCore.QObject):
         settings.setAttribute(QWebEngineSettings.WebAttribute.JavascriptEnabled, True)
         settings.setAttribute(QWebEngineSettings.WebAttribute.LocalStorageEnabled, True)
         self.cookies = {}
+        self.verified = False
         store = self.profile.cookieStore()
         store.cookieAdded.connect(self._added)
         store.cookieRemoved.connect(self._removed)
@@ -63,7 +64,7 @@ class BrowserSession(QtCore.QObject):
 
 
 class VerificationDialog(QtWidgets.QDialog):
-    def __init__(self, command, session):
+    def __init__(self, command, session, auto_continue=False):
         super().__init__()
         self.url = command["url"]
         self.session = session
@@ -71,6 +72,7 @@ class VerificationDialog(QtWidgets.QDialog):
         self.captured_result = None
         self._loading = True
         self._closed = False
+        self._auto_continue = auto_continue
         self.setWindowTitle(self.tr_text("Website verification"))
         self.setWindowFlag(QtCore.Qt.WindowType.WindowContextHelpButtonHint, False)
         layout = QtWidgets.QVBoxLayout(self)
@@ -114,6 +116,23 @@ class VerificationDialog(QtWidgets.QDialog):
         self.resize(min(1100, int(screen.width() * 0.9)), min(850, int(screen.height() * 0.9)))
         self.browser.load(QtCore.QUrl(self.url))
 
+    def wait_for_result(self):
+        if not self._auto_continue:
+            return self.exec()
+        # Keep the verified browser profile for subsequent HTML requests. A
+        # fresh challenge switches this hidden load back to the normal dialog.
+        loop = QtCore.QEventLoop(self)
+        self.finished.connect(loop.quit)
+        loop.exec()
+        self.finished.disconnect(loop.quit)
+        loop.deleteLater()
+        return self.result()
+
+    def _show_verification(self):
+        if self._auto_continue and not self._closed:
+            self._auto_continue = False
+            self.show()
+
     def tr_text(self, source):
         return self._messages.get(source, source)
 
@@ -139,17 +158,25 @@ class VerificationDialog(QtWidgets.QDialog):
         )
         if ok:
             self.stall_timer.start()
+        if self._auto_continue:
+            if ok:
+                self._capture()
+            else:
+                self._show_verification()
 
     def _render_stopped(self, termination_status, exit_code):
         if not self._closed:
             self.continue_button.setEnabled(False)
             self.status.setText(self.tr_text("The browser stopped displaying this page. Try Reload or cancel."))
+            self._show_verification()
 
     def _check_stalled(self):
         if not self._closed:
             self.browser.page().toHtml(self._stalled_html)
 
     def _stalled_html(self, html):
+        if not self._closed and self._auto_continue:
+            self._show_verification()
         if not self._closed and html and is_browser_challenge({}, html.encode("utf-8")):
             self.status.setText(
                 self.tr_text(
@@ -167,6 +194,7 @@ class VerificationDialog(QtWidgets.QDialog):
             return
         if not self._correct_origin():
             self.status.setText(self.tr_text("Return to the requested website before clicking Continue."))
+            self._show_verification()
             return
         self.continue_button.setEnabled(False)
         self.browser.page().toHtml(self._captured)
@@ -177,16 +205,18 @@ class VerificationDialog(QtWidgets.QDialog):
         self.continue_button.setEnabled(True)
         if not self._correct_origin():
             self.status.setText(self.tr_text("Return to the requested website before clicking Continue."))
+            self._show_verification()
             return
         if self._loading or not html or is_browser_challenge({}, html.encode("utf-8")):
             self.status.setText(
                 self.tr_text("The verification page is still showing. Complete the check before continuing.")
             )
+            self._show_verification()
             return
         self.captured_result = {
             "cookies": self.session.export(self.url),
             "user_agent": self.session.profile.httpUserAgent(),
-            "url": self.browser.url().toString(),
+            "url": bytes(self.browser.url().toEncoded()).decode("ascii"),
             "html": html,
         }
         self.accept()
@@ -245,13 +275,17 @@ class BrowserHost(QtCore.QObject):
             self.app.setFont(font)
             apply_color_scheme(self.app, command.get("theme", "default"))
             self.app.setStyleSheet(command.get("stylesheet", ""))
-            session = self.sessions.get(parsed.netloc)
+            origin = (parsed.scheme, parsed.hostname, parsed.port)
+            session = self.sessions.get(origin)
             if session is None:
                 session = BrowserSession(self)
-                self.sessions[parsed.netloc] = session
+                self.sessions[origin] = session
             session.profile.setHttpAcceptLanguage(locale.bcp47Name())
-            self.dialog = VerificationDialog(command, session)
-            if self.dialog.exec() == QtWidgets.QDialog.DialogCode.Accepted:
+            self.dialog = VerificationDialog(
+                command, session, auto_continue=session.verified and not command.get("instructions")
+            )
+            if self.dialog.wait_for_result() == QtWidgets.QDialog.DialogCode.Accepted:
+                session.verified = True
                 reply["result"] = self.dialog.captured_result
             else:
                 source = "Website verification was cancelled."

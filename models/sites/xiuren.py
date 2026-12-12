@@ -9,6 +9,11 @@ from models.site import Site
 
 class Xiuren(Site):
     URL_MATCH = ["xiuren.org"]
+    SEARCH_CONFIG = {
+        "name": "Xiuren (xiuren.org)",
+        "result_selector": ".loop .content > a[href]",
+        "result_path": r"/[^/]+\.html",
+    }
     IMAGE_PATH = re.compile(r"\.(?:jpe?g|png|webp|gif|avif|bmp)$", re.IGNORECASE)
 
     def __init__(self, web_bot):
@@ -20,6 +25,22 @@ class Xiuren(Site):
             "http://www.xiuren.org/tag/%E9%A5%B1%E6%BB%A1.html",
         ]
         self._is_listing = False
+
+    def get_search_url(self, keyword, page=1):
+        suffix = f"-{page}" if page > 1 else ""
+        return f"{self._home_url}/tag/{quote(keyword, safe='')}{suffix}.html"
+
+    def get_search_result_url(self, candidate):
+        return super().get_search_result_url(candidate) if self._is_album_url(candidate) else ""
+
+    def get_search_next_page(self, soup, url, keyword, page, results):
+        if results:
+            next_path = unquote(urlsplit(self.get_search_url(keyword, page + 1)).path)
+            for link in soup.select("#page a[href], .page a[href], a[rel='next'][href]"):
+                candidate = urljoin(url, link["href"])
+                if self._is_search_site_url(candidate) and unquote(urlsplit(candidate).path) == next_path:
+                    return page + 1
+        return None
 
     @classmethod
     def is_url_from_this_site(cls, url):

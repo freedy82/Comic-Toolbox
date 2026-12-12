@@ -1,144 +1,205 @@
 <img src="uis/resources/icon.png" align="right" width="100"/>
 
-# Comic Toolbox ( Manga Toolbox )
+# Comic Toolbox (Manga Toolbox)
 
-[Chinese version please check this page (中文版請看這)](readmes/README_zh.md)
+[繁體中文](readmes/README_zh.md)
 
-## At the front
+Comic Toolbox is a desktop application for finding, downloading, reading, converting, cropping, archiving, and translating comics. It uses Python and PyQt6, with a light theme by default and optional dark and green themes.
 
-This tool is mainly for practicing Python before, and then I will change it when I have time, so the overall code is not very well written 😅 And because it is a learning work, sometimes you may find something strange or useless function in this tool? ! !
+This started as a personal project to learn Python and prepare comics for my Light 2 e-ink reader. I continue to improve it when time allows. Bug reports and suggestions are welcome through [GitHub Issues](https://github.com/freedy82/Comic-Toolbox/issues). If you find it useful, a star is appreciated!
 
-Another part of the functions may be more convenient and useful for users of e-ink e-book readers, because my original intention is to use it for my own Light 2 reader 😅
+## Features
 
-Please also be kind to the comics websites, if the site is broken, no one has to download it😅
+- **Searcher:** search supported sites by keyword, collect additional result pages automatically, filter results by site, and send a selected title to Downloader. The site list shows the number of results from each site and the combined total.
+- **Downloader:** download selected chapters, volumes, extras, or single books; manage bookmarks; choose whether to skip or overwrite existing files; and keep the original image format or convert to JPG or PNG.
+- **Converter:** batch-convert images, adjust brightness, contrast, sharpness, and color, rotate or flip pages, enhance images with Real-CUGAN or Real-ESRGAN, and colorize grayscale pages with DeOldify or DDColor.
+- **Cropper:** crop covers, split two-page spreads manually or automatically, and re-page long vertical comics.
+- **Archiver:** create CBZ, CBR, EPUB, ZIP, PDF, or DOCX files, with options to combine chapters.
+- **Reader:** open image folders with subfolders, CBZ, ZIP, and PDF files. Choose paged or continuous vertical reading, page order, single or multiple pages, fit modes, width percentages, rotation, bookmarks, autoplay, and full screen.
+- **Translator:** detect and edit speech bubbles, recognize text with Tesseract, translate with Google or MyMemory, and export translated images. Custom TTF, TTC, and OTF fonts are supported; a font size of `0` fits the text automatically.
+- **Settings:** configure download delays, parallel workers, proxies, image quality, ASCII comic folder names, reader background and autoplay progress colors, AI tools, and the RAR executable.
 
-Please set the crawler's delay time (in the setting interface) before starting the download. I am not responsible for the IP blocked by the website!
+Unreadable images are skipped by the reader and image-processing tools. Downloads retry failed or unreadable images, then skip files that still fail so the remaining pages can continue.
 
-If you think this tool is helpful to you, please click star to follow, thank you for your support
+## Site profiles
 
-If you encounter problems during use, please submit ISSUE
+The following profiles include both Downloader and Searcher support:
 
-## Main features
+| Site | Main domains | Search notes |
+| --- | --- | --- |
+| 8comic / ComicABC | `8comic.com`, `comicabc.com`, `comicbus.com` | Keyword search; chapter image decoding requires Node.js |
+| DM5 | `dm5.com` | Comic title search |
+| Dongman / 咚漫漫画 | `dongmanmanhua.cn` | Keyword search |
+| MangaDex | `mangadex.org` | Title search through the MangaDex API |
+| Manhuagui / 漫畫櫃 | `manhuagui.com`, `mhgui.com` | Comic title search |
+| Read Comics Online | `readcomicsonline.ru` | Comic title search |
+| WEBTOON | `webtoons.com` | Traditional Chinese ORIGINALS and CANVAS search |
 
-- [x] Full GUI interface operation
-- [x] Comic batch download
-- [x] Bookmark function (more convenient to follow)
-- [x] Sub-categories are stored by chapter/volume/extra
-- [x] Support proxy function
-- [x] Batch conversion of images (such as webp, gif, png to jpg)
-- [x] Batch processing of pictures (such as changing contrast, brightness, sharpness, color, supporting Real-CUGAN AI enhancement, which is helpful for older comics)
-- [x] Batch cropping of pictures (supports the integrated cropping of common Japanese manga covers, 2-page integrated cropping, semi-automatic fine-tuning, convenient for e-book readers)
-- [x] Compression tool: support to generate cbz, epub, pdf, zip, docx (multiple chapters can be combined into one file)
-- [x] Reader, supports multi-level subdirectory diversity / CBZ / ZIP / PDF, can set different number of pages, reading order from left to right or right to left, page ratio, reading method: page or full page Vertical (convenient for Korean comics), support bookmark reading progress, full screen reading
-- [x] Translator tool supports simple automatic dialog detection, OCR, translation, generating new translated images
+Legacy profiles for Cartoonmad, DMZJ, Kumw5, and 2animx remain in the project and are marked unavailable in the application. Website changes, network restrictions, or verification requirements can affect individual profiles.
 
-## Supported download site
+### Searching and downloading
 
-- 動漫狂 `www.cartoonmad.com`
-- 無限動漫 `www.comicabc.com`
-- 动漫屋 `www.dm5.com`
-- 动漫之家 `www.dmzj.com`
-- 咚漫漫画 `dongmanmanhua.cn`
-- 酷漫屋 `www.kumw5.com`
-- 漫畫柜 `www.mhgui.com`
-- Read Comic Online (American manga) `readcomicsonline.ru`
-- WEBTOON (Korean manga) `www.webtoons.com`
-- MangaDex (Multi-language manga) `mangadex.org`
+1. Open **Searcher**, enter a keyword, and choose a site or **All supported sites**.
+2. Click **Search**. Further result pages are collected automatically. Use the site dropdown to filter the collected results.
+3. Select a result and click **Add to Downloader**, or double-click its row. This loads its chapter or book list so you can choose what to download.
+4. In **Downloader**, choose **Skip** or **Overwrite**, then select an **Image format**: **Keep unchanged**, **JPG**, or **PNG**.
+5. Select the chapters or books and click **Start Download**.
 
-## Interface Introduction
+You can also paste a supported URL directly into Downloader. Completed items receive a tick after downloading, while your checkbox selections are retained. Parsing progress appears in the status bar for supported lists with multiple pages.
 
-Download tool
+The downloader detects the image format from the downloaded content. **Keep unchanged** preserves that format and uses the matching extension, even when the website's URL has a different extension.
 
-![Download Tool](readmes/screenshots/en/downloader.jpg "Download Tool")
+If a site requests human verification, complete it in the application's **Website verification** window, then click **Continue**. The verified browser session is kept in memory and reused when possible; another prompt appears if a new check is needed.
 
-Reader
+Please use reasonable download delays and worker counts in **Settings > Anti Ban**. Individual site profiles may override these settings.
 
-![Reader](readmes/screenshots/en/reader.jpg "Reader")
+Enable **Settings > General > ASCII comic folder names** when an external tool cannot handle CJK paths. Chinese characters are converted to pinyin, for example `咒术回战` becomes `zhou_shu_hui_zhan`. Characters without a supported reading use ASCII code labels.
 
-Conversion tool
+## AI enhancement and colorization
 
-![Converter Tool](readmes/screenshots/en/converter.jpg "Converter Tool")
+### Real-CUGAN and Real-ESRGAN
 
-Crop tool
+Download the corresponding NCNN/Vulkan package and select its executable in **Settings > Real-CUGAN** or **Settings > Real-ESRGAN**. Keep the model files supplied with the package. These tools run separately from Comic Toolbox and require a compatible Vulkan GPU.
 
-![Crop tool](readmes/screenshots/en/cropper.jpg "Crop tool")
+Real-ESRGAN settings include the models folder, model, scale, tile size, and an option to resize the enhanced image back to its original dimensions. Available models are:
 
-Compression tool
+- `realesrgan-x4plus` — the default general-purpose model.
+- `realesrnet-x4plus` — general-purpose restoration with more conservative processing.
+- `realesrgan-x4plus-anime` — a smaller model for anime and comic images.
+- `realesr-animevideov3` — animation frames, with 2×, 3×, and 4× scales. The other models use 4×.
 
-![Compressor](readmes/screenshots/en/archiver.jpg "Compressor")
+Use English (ASCII) folder and file names for Real-ESRGAN. Choose a Real-CUGAN or Real-ESRGAN mode in **Converter**; its model dropdown can override the saved Real-ESRGAN selection. Conversion logs show file-level progress rather than the engine's tile percentages.
 
-Image processing
+### Colorize
 
-![Image processing](readmes/screenshots/en/image_filter.jpg "Image processing")
+1. Open **Settings > Colorize** and choose a models folder.
+2. Select and download **DDColor**, **DDColor Artistic**, **DeOldify Artistic (FP16)**, or **DeOldify Stable (FP16)**, then save the settings.
+3. In **Converter**, select a **Colorize** mode with JPG or PNG output. Use the saved model or choose another downloaded model from the dropdown.
 
-Image cropping
+GPU acceleration is enabled by default. The Windows x64 requirements use ONNX Runtime DirectML, with CPU fallback when GPU processing is unavailable. The conversion log reports the selected processing device.
 
-![Image crop](readmes/screenshots/en/image_cropper.jpg "Image crop")
+Colorization preserves image dimensions. Pages detected as already colored bypass colorization and are copied or converted to the selected output format as needed. Models are downloaded separately and are not included in release ZIPs.
 
-Translator
+## Cropping and archiving
 
-(Page credit from https://www.mangaz.com/book/detail/44851 )
+For **Converter**, **Cropper**, and **Archiver**, select the comic series folder before scanning its chapter or volume subfolders. For example:
 
-![Translator](readmes/screenshots/en/translator.jpg "Translator")
+```text
+D:\comics\
+└── Series name\
+    ├── chapter-00001\
+    │   ├── 001.jpg
+    │   └── 002.jpg
+    └── chapter-00002\
+        └── 001.jpg
+```
 
-Settings - Prevent Banned
+In **2 page split mode**, **Auto crop japanese comic (Simple Rules)** splits images whose width is greater than their height. The right half is saved as `filename.1.ext`, and the left half as `filename.2.ext`. Portrait and square pages are not split. Cover mode keeps its separate cropping rules.
 
-![Settings](readmes/screenshots/en/settings_anti-ban.jpg "Settings")
+CBR creation requires `rar.exe`. Select it in **Settings > General**; the path is empty by default. CBR entries use the same naming convention as CBZ entries. The built-in Reader supports folders, CBZ, ZIP, and PDF; CBR is an export format.
 
-Bookmarks of downloader (some I'm watching, some I'm testing 😅 )
+Use a separate output folder for conversions when you want to retain the original images. Review the source-removal option before cropping.
 
-![Bookmarks](readmes/screenshots/en/bookmarks.jpg "Bookmarks")
+## Installation and Windows builds
 
-Dark theme
+For a Windows release, extract the complete application folder and launch `ComicToolbox.exe`. Keep the `_internal` folder beside it; it contains the required libraries, resources, and verification browser.
 
-![Dark Theme](readmes/screenshots/en/dark_theme.jpg "Dark Theme")
+To run from source, use Python 3.11 or newer and install the project requirements:
 
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe start.py
+```
 
-2 times the Real-CUGAN noise reduction effect (the left is the original image, the right is the rendering)
+Optional external tools are needed only for their respective features:
 
-![Real-CUGAN effect](readmes/screenshots/real-cugan.jpg "Real-CUGAN effect")
+| Tool | Purpose |
+| --- | --- |
+| Node.js | Decode chapter image lists for 8comic / ComicABC |
+| Tesseract and the required language data | OCR in Translator |
+| Real-CUGAN or Real-ESRGAN NCNN/Vulkan | AI image enhancement |
+| `rar.exe` | Create CBR archives |
 
-## Notice
+The application uses PyQt6 only. AI colorization models are managed in **Settings > Colorize**. Translation text is sent to the selected online translation service.
 
-For Convert Tool, Crop Tool, Compress Tool, please select the folder of the comic series before scanning\
-E.g:\
-📁 d:\comics\ (download folder)\
-📁 d:\comics\book_name\ (folder of series)\
-📁 d:\comics\book_name\chapter-##\ (chapter/volume folder)\
-🖼 d:\comics\book_name\chapter-##\\###.jpg (image file)
+Run `make_exe.bat` to install build dependencies and create a fresh PyInstaller build in `dist\ComicToolbox`. The script removes the previous application build, places supporting files and `ComicToolboxBrowser.exe` in `_internal`, and copies `setting.ini`, `bookmarks.ini`, and `colorize_models` from the project root when present.
 
-The conversion tool destination folder is suggested to be different from the source folder, even though it should be fine, but to be on the safe side 😅
+Edit `VERSION` in `make_zip.bat`, then run it to create `dist\ComicToolbox_windows_x64.v<version>.zip`. Packaging excludes the application's root `setting.ini`, `bookmarks.ini`, and `colorize_models` folder. Keep the complete `_internal` folder in the distributed package.
 
-## Notes
+After editing Qt Designer files, run `uis\ui2py.bat` to regenerate the Python UI files.
 
-It is only for academic research and exchange, respect copyright, please support genuine, and resources downloaded or generated through this tool ** are prohibited from spreading and sharing! It is forbidden to use this project for commercial activities! **
+See the [external-tool installation guide](readmes/installation.md) and [changelog](readmes/change_log.md) for more information.
 
-## Installation
+## Screenshots
 
-View [Installation](readmes/installation.md)
+These screenshots show earlier versions; the current interface includes additional tabs and settings.
 
-## Changelog
+### Searcher
 
-View [Changelog](readmes/change_log.md)
+![Searcher](readmes/screenshots/en/searcher_en.png)
 
-## Refer to
+### Downloader
 
-The crawler part has some code references from
+![Downloader](readmes/screenshots/en/downloader_en.png)
 
-- [ComicBook](https://github.com/lossme/ComicBook) by lossme (but doesn't seem to be maintained anymore)
-- [ComicCrawler](https://github.com/eight04/ComicCrawler) by eight04
-- [manhuagui-dlr](https://github.com/HSSLC/manhuagui-dlr) by HSSLC
+### Reader
 
-Dialog detection [ComicVision](https://github.com/jemsbhai/comicvision/blob/master/Comic%20Vision.ipynb) by Muntaser Syed 
+![Reader](readmes/screenshots/en/reader_en.png)
 
-Learn Python from Luo Hao's [Python - 100 days from novice to master](https://github.com/jackfrued/Python-100-Days) (still not finished yet😅 still a novice)
+### Converter and image adjustments
 
-PyQt5 learned from buzzing [this year is still not enough money to buy psQQ, let's use PyQt to write one by ourselves](https://www.wongwonggoods.com/category/portfolio/13th_ironman/)
+![Converter](readmes/screenshots/en/converter_en.png)
+![Image adjustments](readmes/screenshots/en/image_filter_en.png)
 
-QSS dark theme refers to [QSS-Skin-Builder](https://github.com/satchelwu/QSS-Skin-Builder) of Schoolbag
+### Cropper
 
-Some icons are from [Icons8](https://icons8.com/icon/set/show/ios-glyphs)
+![Cropper](readmes/screenshots/en/cropper_en.png)
+![Manual cropping](readmes/screenshots/en/image_cropper_en.png)
+
+### Archiver
+
+![Archiver](readmes/screenshots/en/archiver_en.png)
+
+### Translator
+
+Comic page credit: [Manga Library Z](https://www.mangaz.com/book/detail/44851).
+
+![Translator](readmes/screenshots/en/translator_en.png)
+
+### Settings, bookmarks, and themes
+
+![Download delay settings](readmes/screenshots/en/settings_anti-ban_en.png)
+![Bookmarks](readmes/screenshots/en/bookmarks_en.png)
+![Dark theme](readmes/screenshots/en/dark_theme_en.png)
+
+### Real-CUGAN example
+
+2× enhancement with noise reduction: the original image is on the left, and the processed image is on the right.
+
+![Real-CUGAN comparison](readmes/screenshots/real-cugan.jpg)
+
+## Responsible use
+
+This project is intended for personal learning and research. Please respect copyright and support creators and official releases. Do not redistribute downloaded or generated material or use this project for commercial activities.
+
+## Acknowledgments
+
+Parts of the downloader were inspired by:
+
+- [ComicBook](https://github.com/lossme/ComicBook) by lossme.
+- [ComicCrawler](https://github.com/eight04/ComicCrawler) by eight04.
+- [manhuagui-dlr](https://github.com/HSSLC/manhuagui-dlr) by HSSLC.
+
+Other references and resources:
+
+- Speech bubble detection: [ComicVision](https://github.com/jemsbhai/comicvision/blob/master/Comic%20Vision.ipynb) by Muntaser Syed.
+- AI enhancement: [Real-CUGAN](https://github.com/nihui/realcugan-ncnn-vulkan) and [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN).
+- Python learning: Luo Hao's [Python — 100 Days](https://github.com/jackfrued/Python-100-Days).
+- Original PyQt learning reference: [WongWong's PyQt tutorial series](https://www.wongwonggoods.com/category/portfolio/13th_ironman/). The application now uses PyQt6.
+- Dark theme reference: [QSS-Skin-Builder](https://github.com/satchelwu/QSS-Skin-Builder).
+- Some icons: [Icons8](https://icons8.com/icon/set/show/ios-glyphs).
 
 ## License
 
-**Comic Toolbox** is licensed under [GPL v3.0 license](LICENSE)
+Comic Toolbox is licensed under the [GNU General Public License v3.0](LICENSE).

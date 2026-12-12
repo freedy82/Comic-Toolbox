@@ -22,6 +22,14 @@ from models.webbot import BrowserVerificationError
 
 class Comic55(Site):
     URL_MATCH = ["55comic.com"]
+    SEARCH_CONFIG = {
+        "name": "55comic.com",
+        "path": "/search",
+        "keyword_parameter": "keyword",
+        "result_selector": ".sp-search-grid a.sp-search-card[href]",
+        "title_selector": ".sp-search-card-title",
+        "result_path": r"/book/\d+/?",
+    }
 
     def __init__(self, web_bot):
         super().__init__(web_bot)
@@ -283,6 +291,7 @@ class Comic55(Site):
             with source.convert("RGB") as image:
                 width, height = image.size
                 restored = Image.new("RGB", image.size)
+                restored.format = source.format
                 ordinary_height, remainder = divmod(height, strips)
                 # The bottom source strip has the extra rows. It becomes the
                 # first destination strip; all other strips follow in reverse.
@@ -325,26 +334,21 @@ class Comic55(Site):
             with self._restore_page(data) as restored:
                 with NamedTemporaryFile(dir=target.parent, suffix=target.suffix, delete=False) as stream:
                     temporary = Path(stream.name)
-                restored.save(temporary, quality=95, subsampling=0)
+                if self._image_format:
+                    self._save_forced_image(restored, temporary)
+                else:
+                    restored.save(temporary, format=restored.format, quality=95, subsampling=0)
             if self._stop_flag:
                 return None
             os.replace(temporary, target)
             temporary = None
-            delay = float(MY_CONFIG.get("anti-ban", "image_sleep"))
+            delay = self.get_anti_ban_sleep("image_sleep")
             if delay > 0:
                 time.sleep(delay)
             return target.as_posix()
         except BrowserVerificationError:
             self.stop()
             raise
-        except Exception as error:
-            self.stop()
-            self.chapter_trigger.emit(
-                TRSM("55comic: Could not download or restore %s: %s") % (image_url, str(error)),
-                self._current_finish_download,
-                self._final_total_download,
-            )
-            return None
         finally:
             if temporary is not None:
                 temporary.unlink(missing_ok=True)

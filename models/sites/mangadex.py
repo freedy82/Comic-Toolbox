@@ -5,12 +5,18 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode, urlsplit
 from uuid import UUID
 
-from models.const import APP_LINK, APP_VERSION
+from models.const import APP_LINK, APP_VERSION, TRSM
 from models.site import Site
 
 
 class MangaDex(Site):
     URL_MATCH = ["mangadex.org"]
+    SEARCH_CONFIG = {
+        "name": "MangaDex (mangadex.org)",
+        "path": "/search",
+        "keyword_parameter": "q",
+        "page_size": 100,
+    }
 
     def __init__(self, web_bot):
         super().__init__(web_bot)
@@ -25,6 +31,50 @@ class MangaDex(Site):
         self._api_headers = {"User-Agent": identity, "Accept": "application/json"}
         self._image_headers = {"User-Agent": identity, "Accept": "image/*"}
         self._availability_message = ""
+
+    def search(self, keyword, page=1):
+        if self._stop_flag:
+            return {"results": [], "next_page": None}
+        limit = self.SEARCH_CONFIG["page_size"]
+        offset = (page - 1) * limit
+        parameters = [
+            ("title", keyword),
+            ("limit", limit),
+            ("offset", offset),
+            ("order[relevance]", "desc"),
+        ]
+        parameters.extend(("contentRating[]", rating) for rating in ("safe", "suggestive", "erotica", "pornographic"))
+        try:
+            payload = self._api_json(f"{self._api_url}/manga?{urlencode(parameters)}")
+        except Exception as error:
+            raise ValueError(self._error_message(error)) from error
+        if self._stop_flag:
+            return {"results": [], "next_page": None}
+        entries = payload.get("data")
+        if not isinstance(entries, list):
+            raise ValueError(TRSM("Could not load search results."))
+        results = []
+        for manga in entries:
+            if not isinstance(manga, dict) or manga.get("type") != "manga":
+                continue
+            identifier = manga.get("id")
+            if not isinstance(identifier, str):
+                continue
+            try:
+                manga_id = str(UUID(identifier))
+            except ValueError:
+                continue
+            title = self.get_book_title_from_html({"data": manga})
+            results.append(
+                {
+                    "title": " ".join(title.split()),
+                    "url": f"https://mangadex.org/title/{manga_id}",
+                    "site": self.get_search_name(),
+                }
+            )
+        total = int(payload.get("total", offset + len(entries)))
+        next_page = page + 1 if entries and offset + limit < total else None
+        return {"results": results, "next_page": next_page}
 
     def get_book_id_from_url(self, url):
         parsed = urlsplit(url.strip())
@@ -71,6 +121,7 @@ class MangaDex(Site):
             code_page=self._code_page,
             headers=self._api_headers,
             raise_errors=True,
+            cancel_check=lambda: self._stop_flag,
         )
         return self._decode_json(source)
 

@@ -162,6 +162,12 @@ class ConverterWorker(QThread):
     # internal
     def _image_file_action(self, tmp_file, is_force_convert=False):
         tmp_file = Path(tmp_file).as_posix()
+        if util.get_readable_image_size(tmp_file) is None:
+            self.current_action_count += 1
+            self.trigger.emit(
+                TRSM("Skipped invalid image: %s") % tmp_file, self.current_action_count, self.total_action_count
+            )
+            return
 
         to_file_with_path = os.path.relpath(tmp_file, self.from_folder)
         full_target_file = os.path.join(self.to_folder, to_file_with_path)

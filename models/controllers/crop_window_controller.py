@@ -1,3 +1,4 @@
+import logging
 import os
 
 from PIL import Image
@@ -11,6 +12,9 @@ from models.const import MY_CONFIG, TRSM
 from models.controllers.crop_frame_controller import CropFrameController
 from models.theme import apply_native_progress_bar
 from uis import crop_window
+
+
+logger = logging.getLogger(__name__)
 
 
 class CropWindowController(QtWidgets.QMainWindow):
@@ -107,17 +111,24 @@ class CropWindowController(QtWidgets.QMainWindow):
             self.close()
 
     def process_single_image(self):
-        self.ui.pgb_cover.setValue(self.current_image_index + 1)
-        image_from = self.image_list[self.current_image_index]["from"]
-        self.ui.txt_file_name.setText(image_from)
-
-        qimage = QImage(image_from)
-        if qimage.isNull():
-            util.msg_box(TRSM("Cannot load image: %s") % image_from, self)
+        self.clear_all_frame_controllers()
+        # Iterate instead of recursing when several consecutive inputs are bad.
+        while self.current_image_index < len(self.image_list):
+            self.ui.pgb_cover.setValue(self.current_image_index + 1)
+            image_from = self.image_list[self.current_image_index]["from"]
+            self.ui.txt_file_name.setText(image_from)
+            if util.get_readable_image_size(image_from) is not None:
+                qimage = QImage(image_from)
+                if not qimage.isNull():
+                    break
+            logger.warning("Skipping invalid crop image: %s", image_from)
+            self.current_image_index += 1
+        else:
+            self.ui.pgb_cover.setValue(len(self.image_list))
             self.is_finish_job_flag = True
+            util.msg_box(TRSM("Finish of cropping"), self)
             self.close()
             return
-        self.clear_all_frame_controllers()
         # QGraphicsView does not own its scene. Parent it to the view so the
         # preview survives this method, and release the previous image's scene.
         previous_scene = self.ui.graphics_view.scene()
@@ -332,35 +343,41 @@ class CropWindowController(QtWidgets.QMainWindow):
         return [x1, y1, x2, y2]
 
     def make_crop(self):
+        if not 0 <= self.current_image_index < len(self.image_list):
+            return False
         current_file_info = self.image_list[self.current_image_index]
+        if util.get_readable_image_size(current_file_info["from"]) is None:
+            logger.warning("Skipping invalid crop image: %s", current_file_info["from"])
+            return False
         img = Image.open(current_file_info["from"])
-
-        to_file = current_file_info["to"][0]
-        x1 = self.ui.spin_frame1_x1.value()
-        y1 = self.ui.spin_frame1_y1.value()
-        x2 = self.ui.spin_frame1_x2.value()
-        y2 = self.ui.spin_frame1_y2.value()
-        self.crop_image_by_pos_to_file(img, x1, y1, x2, y2, to_file)
-
-        if len(current_file_info["to"]) > 1:
-            to_file = current_file_info["to"][1]
-            x1 = self.ui.spin_frame2_x1.value()
-            y1 = self.ui.spin_frame2_y1.value()
-            x2 = self.ui.spin_frame2_x2.value()
-            y2 = self.ui.spin_frame2_y2.value()
+        try:
+            to_file = current_file_info["to"][0]
+            x1 = self.ui.spin_frame1_x1.value()
+            y1 = self.ui.spin_frame1_y1.value()
+            x2 = self.ui.spin_frame1_x2.value()
+            y2 = self.ui.spin_frame1_y2.value()
             self.crop_image_by_pos_to_file(img, x1, y1, x2, y2, to_file)
+            if len(current_file_info["to"]) > 1:
+                to_file = current_file_info["to"][1]
+                x1 = self.ui.spin_frame2_x1.value()
+                y1 = self.ui.spin_frame2_y1.value()
+                x2 = self.ui.spin_frame2_x2.value()
+                y2 = self.ui.spin_frame2_y2.value()
+                self.crop_image_by_pos_to_file(img, x1, y1, x2, y2, to_file)
+        finally:
+            img.close()
 
         if self.ui.chk_remove_source.isChecked():
             os.remove(current_file_info["from"])
         return True
 
     def crop_image_by_pos_to_file(self, img, x1, y1, x2, y2, to_file):
-        img_to = img.crop((x1, y1, x2, y2))
-        ext = util.get_ext(to_file)
-        if ext in ("jpg", "jpeg"):
-            img_to.save(to_file, quality=int(MY_CONFIG.get("general", "jpg_quality")))
-        else:
-            img_to.save(to_file)
+        with img.crop((x1, y1, x2, y2)) as img_to:
+            ext = util.get_ext(to_file)
+            if ext in ("jpg", "jpeg"):
+                img_to.save(to_file, quality=int(MY_CONFIG.get("general", "jpg_quality")))
+            else:
+                img_to.save(to_file)
 
     # action
     def frame_spin_value_changed(self):

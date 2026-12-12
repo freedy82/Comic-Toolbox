@@ -9,6 +9,17 @@ from models.site import Site
 
 class Dongmanmanhua(Site):
     URL_MATCH = ["dongmanmanhua.cn"]
+    SEARCH_CONFIG = {
+        "name": "Dongman (dongmanmanhua.cn)",
+        "path": "/search",
+        "keyword_parameter": "keyword",
+        "page_parameter": "page",
+        "result_selector": ".card_wrap.search .card_lst a.card_item[href]",
+        "title_selector": ".subj",
+        "result_path": r"/episodeList",
+        "result_query_parameters": ("titleNo",),
+        "result_query_patterns": {"titleNo": r"[1-9]\d*"},
+    }
 
     def __init__(self, web_bot):
         super().__init__(web_bot)
@@ -21,12 +32,30 @@ class Dongmanmanhua(Site):
         ]
         # change is need
         self._accept_language = "zh-TW,zh;q=0.8,en-US;q=0.5,en;q=0.3"
+        self._search_page_size = 0
+
+    def get_search_next_page(self, soup, url, keyword, page, results):
+        if page == 1:
+            self._search_page_size = len(results)
+        following = super().get_search_next_page(soup, url, keyword, page, results)
+        if following is not None or not results:
+            return following
+        for link in soup.select(".paginate a[data-param]"):
+            if link.get("data-param") == str(page + 1):
+                return page + 1
+        # The site's current pagination is generated from this inline data;
+        # read the count without running its scripts or fetching comic pages.
+        for script in soup.find_all("script", src=False):
+            count = re.search(r"createPagination\s*\(\s*\{\s*recordCount\s*:\s*(\d+)", script.get_text())
+            if count and self._search_page_size and page * self._search_page_size < int(count.group(1)):
+                return page + 1
+        return None
 
     def get_book_id_from_url(self, url):
         parsed_query = parse_qs(urlparse(url).query)
-        if "title_no" in parsed_query:
-            title_no = parse_qs(urlparse(url).query)["title_no"][0]
-            return title_no
+        title_numbers = parsed_query.get("title_no") or parsed_query.get("titleNo") or []
+        if len(title_numbers) == 1 and re.fullmatch(r"[1-9]\d*", title_numbers[0]):
+            return title_numbers[0]
         return ""
 
     # use only need

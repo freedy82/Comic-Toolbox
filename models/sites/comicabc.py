@@ -10,6 +10,16 @@ from models.site import Site
 
 class ComicABC(Site):
     URL_MATCH = ["comicabc.com", "8comic.com", "comicbus.com", "comicvip.com", "articles.onemoreplace.tw"]
+    SEARCH_CONFIG = {
+        "name": "8comic.com",
+        "path": "/search/",
+        "keyword_parameter": "key",
+        "page_parameter": "page",
+        "pagination_keyword_casefold": True,
+        "result_selector": ".comic-search-results a.cu-card[href]",
+        "title_selector": ".cu-title",
+        "result_path": r"/html/\d+\.html",
+    }
 
     def __init__(self, web_bot):
         super().__init__(web_bot)

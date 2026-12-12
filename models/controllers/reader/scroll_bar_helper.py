@@ -1,4 +1,4 @@
-from PyQt6 import QtCore, QtWidgets
+from PyQt6 import QtWidgets
 from PyQt6.QtCore import QEvent, QPoint, Qt
 from PyQt6.QtWidgets import QGridLayout, QScrollArea
 
@@ -11,48 +11,26 @@ class ReaderScrollBarHelper:
 
     @staticmethod
     def found_row_of_scroll_area(current_visible_frame, layout_main: QGridLayout):
-        found_row = 0
-        current_y = 0
-        max_row_height = 0
-        old_row = -1
+        visible_rows = []
         for i in range(layout_main.count()):
             tmp_widget = layout_main.itemAt(i).widget()
-            if type(tmp_widget) is QtWidgets.QLabel:
+            if type(tmp_widget) is QtWidgets.QLabel and not tmp_widget.isHidden():
                 row, col, _, _ = layout_main.getItemPosition(i)
-                # to fix the y was not yet update
-                child_frame = tmp_widget.frameGeometry()
-                if old_row != row:
-                    current_y += max_row_height
-                    max_row_height = 0
-                widget_height = child_frame.height()
-                max_row_height = max(max_row_height, widget_height)
-                old_row = row
-                child_real_frame = QtCore.QRect(child_frame.x(), current_y, child_frame.width(), widget_height)
-                if current_visible_frame.intersects(child_real_frame):
-                    found_row = row
-                    break
-        return found_row
+                if current_visible_frame.intersects(tmp_widget.geometry()):
+                    visible_rows.append(row)
+        return min(visible_rows) if visible_rows else 0
 
     @staticmethod
     def move_scroll_area_by_row(target_row, layout_main: QGridLayout, scroll_area: QScrollArea):
-        # fix for item frame update delay
-        current_y = 0
-        max_row_height = 0
-        old_row = -1
+        row_tops = []
         for i in range(layout_main.count()):
             tmp_widget = layout_main.itemAt(i).widget()
-            if type(tmp_widget) is QtWidgets.QLabel:
+            if type(tmp_widget) is QtWidgets.QLabel and not tmp_widget.isHidden():
                 row, col, _, _ = layout_main.getItemPosition(i)
                 if row == target_row:
-                    scroll_area.verticalScrollBar().setValue(current_y + max_row_height)
-                    break
-                else:
-                    if old_row != row:
-                        current_y += max_row_height
-                        max_row_height = 0
-                    tmp_widget_height = tmp_widget.frameGeometry().height()
-                    max_row_height = max(max_row_height, tmp_widget_height)
-                    old_row = row
+                    row_tops.append(tmp_widget.geometry().top())
+        if row_tops:
+            scroll_area.verticalScrollBar().setValue(min(row_tops))
 
     @staticmethod
     def handle_scroll_area_event(

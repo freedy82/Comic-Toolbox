@@ -10,6 +10,15 @@ from models.site import Site
 
 class ReadComicsOnline(Site):
     URL_MATCH = ["readcomicsonline.ru"]
+    SEARCH_CONFIG = {
+        "name": "Read Comics Online (readcomicsonline.ru)",
+        "path": "/advanced-search",
+        "keyword_parameter": "name",
+        "page_parameter": "page",
+        "result_selector": "main .grid > a.group[href]",
+        "title_selector": "p",
+        "result_path": r"/comic/[^/]+/?",
+    }
 
     def __init__(self, web_bot):
         super().__init__(web_bot)

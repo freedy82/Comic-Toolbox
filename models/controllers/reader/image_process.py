@@ -1,3 +1,4 @@
+import logging
 import threading
 
 from PyQt6 import QtCore, QtGui, QtWidgets
@@ -6,6 +7,9 @@ from PyQt6.QtWidgets import QGridLayout, QLabel, QScrollArea, QWidget
 
 from models.controllers.reader.helper import PageFit, PageFlow, PageMode, ScrollFlow
 from models.reader import Reader
+
+
+logger = logging.getLogger(__name__)
 
 
 class ReaderImageProcess:
@@ -18,8 +22,14 @@ class ReaderImageProcess:
 
     @staticmethod
     def get_image_size(file, results, idx, reader: Reader):
-        size = reader.get_image_size(file)
-        results[idx] = size
+        results[idx] = (0, 0)
+        try:
+            width, height = reader.get_image_size(file)
+            if width > 0 and height > 0:
+                results[idx] = (width, height)
+        except Exception as error:
+            # A broken or missing page must not abort the remaining pages.
+            logger.warning("Skipping unreadable reader image %s: %s", file, error)
 
     @staticmethod
     def process_make_multi_pages_list(files, pages_ratio_require, reader: Reader):
@@ -36,7 +46,7 @@ class ReaderImageProcess:
         current_pages_in_list4 = 0
 
         threads = []
-        sizes_info = [0, 0] * len(files)
+        sizes_info = [(0, 0)] * len(files)
         for idx, file in enumerate(files):
             tmp_threading = threading.Thread(
                 target=ReaderImageProcess.get_image_size, args=(file, sizes_info, idx, reader)
@@ -48,6 +58,8 @@ class ReaderImageProcess:
 
         for idx, file in enumerate(files):
             img_width, img_height = sizes_info[idx]
+            if img_width <= 0 or img_height <= 0:
+                continue
             is_2page_already = False
             if img_width / img_height >= pages_ratio_require:
                 is_2page_already = True
@@ -118,39 +130,24 @@ class ReaderImageProcess:
     ):
         if area_size.isEmpty() or image_size.isEmpty():
             return QSize(1, 1)
-        new_width = image_size.width()
-        new_height = image_size.height()
-        width_rate = height_rate = 1
-        if page_fit == PageFit.BOTH:
-            width_rate = image_size.width() / area_size.width()
-            height_rate = image_size.height() / area_size.height()
+        available_width = area_size.width()
+        available_height = area_size.height()
+        if page_fit == PageFit.HEIGHT:
+            if available_height * image_size.width() / image_size.height() > available_width:
+                available_height = max(1, available_height - h_scrollbar_size)
+            scale = available_height / image_size.height()
+        elif page_fit == PageFit.BOTH:
             if scroll_flow == ScrollFlow.UP_DOWN:
-                new_width -= v_scrollbar_size
-                new_height = new_width / image_size.width() * image_size.height()
-        if page_fit == PageFit.HEIGHT or (page_fit == PageFit.BOTH and width_rate <= height_rate):
-            new_height = area_size.height()
-            new_width = new_height / image_size.height() * image_size.width()
-            # fallback to check scroll bar will appear
-            if new_width > area_size.width():
-                new_height -= h_scrollbar_size
-                new_width = new_height / image_size.height() * image_size.width()
-        elif (
-            page_fit == PageFit.WIDTH
-            or page_fit == PageFit.WIDTH_FREE
-            or (page_fit == PageFit.BOTH and width_rate >= height_rate)
-        ):
-            if page_fit == PageFit.WIDTH_FREE:
-                new_width = area_size.width() * free_width / 100
-            else:
-                new_width = area_size.width()
-            new_height = new_width / image_size.width() * image_size.height()
-            # fallback to check scroll bar will appear
-            if new_height > area_size.height() or scroll_flow == ScrollFlow.UP_DOWN:
-                new_width -= v_scrollbar_size
-                new_height = new_width / image_size.width() * image_size.height()
-
-        # Aspect-ratio calculations produce floats; Qt requires integer dimensions.
-        return QSize(max(1, int(new_width)), max(1, int(new_height)))
+                available_width = max(1, available_width - v_scrollbar_size)
+            scale = min(available_width / image_size.width(), available_height / image_size.height())
+        else:
+            fraction = free_width / 100 if page_fit == PageFit.WIDTH_FREE else 1
+            proposed_height = available_width * fraction * image_size.height() / image_size.width()
+            if proposed_height > available_height or scroll_flow == ScrollFlow.UP_DOWN:
+                available_width = max(1, available_width - v_scrollbar_size)
+            # Apply the percentage after reserving scrollbar space, once.
+            scale = available_width * fraction / image_size.width()
+        return QSize(max(1, round(image_size.width() * scale)), max(1, round(image_size.height() * scale)))
 
     @staticmethod
     def update_image_at_scroll_area(
@@ -165,14 +162,18 @@ class ReaderImageProcess:
     ):
         tmp_current_image_file = ""
         for rowIdx, row in enumerate(target_image_list):
-            if tmp_current_image_file == "":
-                tmp_current_image_file = row[0]
             col_count = len(row)
             col_add_count = 0
             for colIdx, file in enumerate(row):
-                q_pixmap = current_reader.get_q_pixmap_from_file(file)
+                try:
+                    q_pixmap = current_reader.get_q_pixmap_from_file(file)
+                except Exception as error:
+                    logger.warning("Skipping unreadable reader image %s: %s", file, error)
+                    continue
                 if q_pixmap is None or q_pixmap.isNull():
                     continue
+                if tmp_current_image_file == "":
+                    tmp_current_image_file = file
                 lbl_tmp = QLabel(scroll_area_widget_contents)
                 lbl_tmp.setLineWidth(0)
                 lbl_tmp.setText("")
@@ -232,7 +233,6 @@ class ReaderImageProcess:
         page_mode: PageMode,
         page_fit: PageFit,
         scroll_flow: ScrollFlow,
-        pages_ratio_require: float,
         layout_main: QGridLayout,
         scroll_area: QScrollArea,
         page_gap,
@@ -240,110 +240,117 @@ class ReaderImageProcess:
     ):
         if area_size.isEmpty():
             return 0, 0
-        rows = layout_main.rowCount()
-        cols = page_mode.value
-        v_scrollbar_size = scroll_area.verticalScrollBar().size().width()
-        h_scrollbar_size = scroll_area.horizontalScrollBar().size().height()
+        rows = {}
+        # Iterate layout items once: a page spanning two columns must not be
+        # sized or counted twice through itemAtPosition().
+        for index in range(layout_main.count()):
+            item = layout_main.itemAt(index)
+            widget = item.widget()
+            if not isinstance(widget, QLabel):
+                continue
+            pixmap = widget.pixmap()
+            if pixmap is None or pixmap.isNull():
+                continue
+            row, column, _, span = layout_main.getItemPosition(index)
+            rows.setdefault(row, []).append((column, span, widget, pixmap.size()))
+        for entries in rows.values():
+            entries.sort(key=lambda entry: entry[0])
 
-        total_width = 0
-        total_height = 0
-        for row in range(rows):
-            row_width = 0
-            row_height = 0
-            for col in range(cols):
-                if layout_main.itemAtPosition(row, col) is not None:
-                    tmp_widget = layout_main.itemAtPosition(row, col).widget()
-                    if (tmp_widget is not None) and (type(tmp_widget) is QtWidgets.QLabel):
-                        pixmap = tmp_widget.pixmap()
-                        # Qt6 returns a null QPixmap for labels without an image.
-                        if pixmap is not None and not pixmap.isNull():
-                            image_size = pixmap.size()
-                            item_idx = layout_main.indexOf(layout_main.itemAtPosition(row, col))
-                            from_row, from_col, from_rowspan, from_colspan = layout_main.getItemPosition(item_idx)
-                            total_cols_in_row = ReaderImageProcess.get_cols_in_row(layout_main, row, cols)
+        if scroll_flow == ScrollFlow.UP_DOWN:
+            return ReaderImageProcess._size_vertical_pages(
+                rows, area_size, page_mode, page_fit, layout_main, scroll_area, page_gap, free_width
+            )
 
-                            if image_size.width() / image_size.height() > pages_ratio_require and from_colspan > 1:
-                                # 2 page already!
-                                target_width_ratio = from_colspan / page_mode.value
-                                if scroll_flow == ScrollFlow.UP_DOWN and page_mode.value > 2:
-                                    # 3 or 4 pages
-                                    new_image_size = ReaderImageProcess.get_fit_image_size(
-                                        QSize(
-                                            int(
-                                                (area_size.width() - (page_gap * (total_cols_in_row - 1)))
-                                                * target_width_ratio
-                                            )
-                                            - int(v_scrollbar_size * target_width_ratio)
-                                            - 1,
-                                            area_size.height(),
-                                        ),
-                                        image_size,
-                                        0,
-                                        h_scrollbar_size,
-                                        page_fit,
-                                        scroll_flow,
-                                        free_width,
-                                    )
-                                else:
-                                    new_image_size = ReaderImageProcess.get_fit_image_size(
-                                        QSize(
-                                            int(
-                                                (area_size.width() - (page_gap * (total_cols_in_row - 1)))
-                                                * target_width_ratio
-                                            ),
-                                            area_size.height(),
-                                        ),
-                                        image_size,
-                                        int(v_scrollbar_size * target_width_ratio),
-                                        h_scrollbar_size,
-                                        page_fit,
-                                        scroll_flow,
-                                        free_width,
-                                    )
-                            else:
-                                if scroll_flow == ScrollFlow.UP_DOWN and page_mode.value > 2:
-                                    # force display the scroll bar case
-                                    new_image_size = ReaderImageProcess.get_fit_image_size(
-                                        QSize(
-                                            max(
-                                                1,
-                                                int(
-                                                    (area_size.width() - (page_gap * (total_cols_in_row - 1))) / cols
-                                                    - (v_scrollbar_size / cols)
-                                                    - 1
-                                                ),
-                                            ),
-                                            area_size.height(),
-                                        ),
-                                        image_size,
-                                        0,
-                                        h_scrollbar_size,
-                                        page_fit,
-                                        scroll_flow,
-                                        free_width,
-                                    )
-                                else:
-                                    new_image_size = ReaderImageProcess.get_fit_image_size(
-                                        QSize(
-                                            max(
-                                                1,
-                                                int((area_size.width() - (page_gap * (total_cols_in_row - 1))) / cols),
-                                            ),
-                                            area_size.height(),
-                                        ),
-                                        image_size,
-                                        v_scrollbar_size / cols,
-                                        h_scrollbar_size,
-                                        page_fit,
-                                        scroll_flow,
-                                        free_width,
-                                    )
-                            tmp_widget.setFixedSize(new_image_size.width(), new_image_size.height())
-                            row_width += new_image_size.width()
-                            row_height = max(row_height, new_image_size.height())
-            total_width = max(total_width, row_width)
+        v_scrollbar_size = scroll_area.verticalScrollBar().sizeHint().width()
+        h_scrollbar_size = scroll_area.horizontalScrollBar().sizeHint().height()
+        total_width = total_height = 0
+        for row, entries in sorted(rows.items()):
+            row_width = row_height = 0
+            columns_in_row = ReaderImageProcess.get_cols_in_row(layout_main, row, page_mode.value)
+            available_width = max(1, area_size.width() - page_gap * (columns_in_row - 1))
+            for column, span, widget, image_size in entries:
+                fraction = span / page_mode.value
+                fitted = ReaderImageProcess.get_fit_image_size(
+                    QSize(max(1, int(available_width * fraction)), area_size.height()),
+                    image_size,
+                    int(v_scrollbar_size * fraction),
+                    h_scrollbar_size,
+                    page_fit,
+                    scroll_flow,
+                    free_width,
+                )
+                widget.setFixedSize(fitted)
+                row_width += fitted.width()
+                row_height = max(row_height, fitted.height())
+            total_width = max(total_width, row_width + max(0, len(entries) - 1) * page_gap)
             total_height += row_height
+        total_height += max(0, len(rows) - 1) * max(0, layout_main.verticalSpacing())
         return total_width, total_height
+
+    @staticmethod
+    def _size_vertical_pages(rows, area_size, page_mode, page_fit, layout_main, scroll_area, page_gap, free_width):
+        margins = layout_main.contentsMargins()
+        vertical_gap = max(0, layout_main.verticalSpacing())
+        horizontal_gap = max(0, page_gap)
+        extent = scroll_area.style().pixelMetric(QtWidgets.QStyle.PixelMetric.PM_ScrollBarExtent, None, scroll_area)
+        reserve_vertical = reserve_horizontal = False
+        planned_rows = []
+        canvas_width = canvas_height = 1
+        # Scrollbars can affect each other. Grow the reservation monotonically
+        # rather than letting near-viewport-sized pages oscillate on resize.
+        for _ in range(3):
+            available_width = max(1, area_size.width() - (extent if reserve_vertical else 0))
+            available_height = max(1, area_size.height() - (extent if reserve_horizontal else 0))
+            fraction = free_width / 100 if page_fit == PageFit.WIDTH_FREE else 1
+            row_budget = max(1, int(available_width * fraction) - margins.left() - margins.right())
+            effective_fit = PageFit.WIDTH if page_fit == PageFit.WIDTH_FREE else page_fit
+            planned_rows = []
+            canvas_width = 0
+            canvas_height = margins.top() + margins.bottom()
+            for row, entries in sorted(rows.items()):
+                usable_width = max(1, row_budget - horizontal_gap * max(0, len(entries) - 1))
+                sized = []
+                row_width = row_height = 0
+                for column, span, widget, image_size in entries:
+                    fitted = ReaderImageProcess.get_fit_image_size(
+                        QSize(max(1, int(usable_width * span / page_mode.value)), available_height),
+                        image_size,
+                        0,
+                        0,
+                        effective_fit,
+                        ScrollFlow.UP_DOWN,
+                        100,
+                    )
+                    sized.append((widget, fitted))
+                    row_width += fitted.width()
+                    row_height = max(row_height, fitted.height())
+                row_width += horizontal_gap * max(0, len(sized) - 1)
+                planned_rows.append((sized, row_width, row_height))
+                canvas_width = max(canvas_width, row_width)
+                canvas_height += row_height
+            canvas_width += margins.left() + margins.right()
+            canvas_height += vertical_gap * max(0, len(planned_rows) - 1)
+            needs_vertical = reserve_vertical or canvas_height > available_height
+            needs_horizontal = reserve_horizontal or canvas_width > available_width
+            if (needs_vertical, needs_horizontal) == (reserve_vertical, reserve_horizontal):
+                break
+            reserve_vertical, reserve_horizontal = needs_vertical, needs_horizontal
+
+        y = margins.top()
+        inner_width = canvas_width - margins.left() - margins.right()
+        for sized, row_width, row_height in planned_rows:
+            x = margins.left() + (inner_width - row_width) // 2
+            for widget, fitted in sized:
+                widget.setFixedSize(fitted)
+                widget.move(x, y + (row_height - fitted.height()) // 2)
+                widget.show()
+                x += fitted.width() + horizontal_gap
+            y += row_height + vertical_gap
+        # No layout manages this canvas in vertical mode. Its actual height
+        # contains every complete page, even for very long webtoon folders.
+        canvas_width, canvas_height = max(1, canvas_width), max(1, canvas_height)
+        scroll_area.widget().setFixedSize(canvas_width, canvas_height)
+        return canvas_width, canvas_height
 
     @staticmethod
     def get_cols_in_row(layout_main: QGridLayout, row: int, total_check_col: int):
@@ -371,6 +378,12 @@ class ReaderImageProcess:
                     tmp_widget = layout_main.itemAtPosition(row, col).widget()
                     if (tmp_widget is not None) and (type(tmp_widget) is QtWidgets.QLabel):
                         if tmp_widget.windowFilePath() == file:
-                            q_pixmap = current_reader.get_q_pixmap_from_file(file)
+                            try:
+                                q_pixmap = current_reader.get_q_pixmap_from_file(file)
+                            except Exception as error:
+                                logger.warning("Skipping unreadable reader image %s: %s", file, error)
+                                return
+                            if q_pixmap is None or q_pixmap.isNull():
+                                return
                             tmp_widget.setPixmap(q_pixmap)
                             return

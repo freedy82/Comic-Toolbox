@@ -12,6 +12,15 @@ from models.site import Site
 
 class DM5(Site):
     URL_MATCH = ["dm5.com"]
+    SEARCH_CONFIG = {
+        "name": "DM5 (dm5.com)",
+        "path": "/search",
+        "keyword_parameter": "title",
+        "parameters": {"language": "1"},
+        "page_parameter": "page",
+        "result_selector": ".banner_detail_form .info .title a[href], .mh-item-detali .title a[href]",
+        "result_path": r"/manhua-[^/]+/?",
+    }
 
     def __init__(self, web_bot):
         super().__init__(web_bot)

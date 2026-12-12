@@ -734,6 +734,18 @@
         <source>Could not save downloaded image %s as %s: %s</source>
         <translation>Could not save downloaded image %s as %s: %s</translation>
     </message>
+    <message>
+        <source>Could not save downloaded image %s: %s</source>
+        <translation>Could not save downloaded image %s: %s</translation>
+    </message>
+    <message>
+        <source>Retrying unreadable image %s (%d/%d): %s</source>
+        <translation>Retrying unreadable image %s (%d/%d): %s</translation>
+    </message>
+    <message>
+        <source>Skipped failed image: %s (%d/%d)</source>
+        <translation>Skipped failed image: %s (%d/%d)</translation>
+    </message>
 </context>
 <context>
     <name>MainWindow</name>
@@ -791,6 +803,114 @@
     <message>
         <source>RAR did not produce a valid RAR archive.</source>
         <translation>RAR did not produce a valid RAR archive.</translation>
+    </message>
+</context>
+<context>
+    <name>MainWindow</name>
+    <message>
+        <source>Hitomi: Open a gallery or reader URL.</source>
+        <translation>Hitomi: Open a gallery or reader URL.</translation>
+    </message>
+    <message>
+        <source>Hitomi: The gallery could not be loaded.</source>
+        <translation>Hitomi: The gallery could not be loaded.</translation>
+    </message>
+    <message>
+        <source>Hitomi: The reader's image server could not be found.</source>
+        <translation>Hitomi: The reader's image server could not be found.</translation>
+    </message>
+    <message>
+        <source>Hitomi: The gallery metadata or page list is invalid.</source>
+        <translation>Hitomi: The gallery metadata or page list is invalid.</translation>
+    </message>
+    <message>
+        <source>Hitomi: The image server routing format has changed.</source>
+        <translation>Hitomi: The image server routing format has changed.</translation>
+    </message>
+    <message>
+        <source>Hitomi: Could not load the image server data: %s</source>
+        <translation>Hitomi: Could not load the image server data: %s</translation>
+    </message>
+    <message>
+        <source>Hitomi: Could not resolve the image server: %s</source>
+        <translation>Hitomi: Could not resolve the image server: %s</translation>
+    </message>
+    <message>
+        <source>Hitomi: The server did not return a page image.</source>
+        <translation>Hitomi: The server did not return a page image.</translation>
+    </message>
+    <message>
+        <source>Hitomi: Could not download a page: %s</source>
+        <translation>Hitomi: Could not download a page: %s</translation>
+    </message>
+</context>
+<context>
+    <name>MainWindow</name>
+    <message>
+        <source>Skipped invalid image: %s</source>
+        <translation>Skipped invalid image: %s</translation>
+    </message>
+</context>
+<context>
+    <name>MainWindow</name>
+    <message>
+        <source>ITsACG: Open a gallery, reader or search URL.</source>
+        <translation>ITsACG: Open a gallery, reader or search URL.</translation>
+    </message>
+    <message>
+        <source>ITsACG: The gallery could not be loaded.</source>
+        <translation>ITsACG: The gallery could not be loaded.</translation>
+    </message>
+    <message>
+        <source>ITsACG: No readable chapters were found. Check that this gallery is accessible.</source>
+        <translation>ITsACG: No readable chapters were found. Check that this gallery is accessible.</translation>
+    </message>
+    <message>
+        <source>ITsACG: The reader page could not be loaded.</source>
+        <translation>ITsACG: The reader page could not be loaded.</translation>
+    </message>
+    <message>
+        <source>ITsACG: No complete image list was found on the reader page.</source>
+        <translation>ITsACG: No complete image list was found on the reader page.</translation>
+    </message>
+</context>
+<context>
+    <name>MainWindow</name>
+    <message>
+        <source>uncensored_chapter</source>
+        <translation>Uncensored chapter</translation>
+    </message>
+    <message>
+        <source>ITsACG: Could not load search results page: %s</source>
+        <translation>ITsACG: Could not load search results page: %s</translation>
+    </message>
+    <message>
+        <source>ITsACG: Could not load the chapter list for %s.</source>
+        <translation>ITsACG: Could not load the chapter list for %s.</translation>
+    </message>
+</context>
+<context>
+    <name>MainWindow</name>
+    <message><source>Searcher</source><translation>Searcher</translation></message>
+    <message><source>Keyword</source><translation>Keyword</translation></message>
+    <message><source>Site</source><translation>Site</translation></message>
+    <message><source>Search</source><translation>Search</translation></message>
+    <message><source>All supported sites</source><translation>All supported sites</translation></message>
+    <message><source>Add to Downloader</source><translation>Add to Downloader</translation></message>
+    <message><source>Enter a comic title or keyword</source><translation>Enter a comic title or keyword</translation></message>
+    <message><source>Enter a keyword to search supported sites.</source><translation>Enter a keyword to search supported sites.</translation></message>
+    <message><source>Searching %s...</source><translation>Searching %s...</translation></message>
+    <message><source>Searching...</source><translation>Searching...</translation></message>
+    <message><source>Search canceled.</source><translation>Search canceled.</translation></message>
+    <message><source>Search complete: %d result(s).</source><translation>Search complete: %d result(s).</translation></message>
+    <message><source>Downloader is busy. Wait for the current operation to finish.</source><translation>Downloader is busy. Wait for the current operation to finish.</translation></message>
+    <message><source>Could not load search results.</source><translation>Could not load search results.</translation></message>
+</context>
+<context>
+    <name>MainWindow</name>
+    <message>
+        <source>Hitomi: The search index could not be read.</source>
+        <translation>Hitomi: The search index could not be read.</translation>
     </message>
 </context>
 </TS>

@@ -1,6 +1,6 @@
 import html
 import re
-from urllib.parse import parse_qs, urljoin, urlparse
+from urllib.parse import parse_qs, urlencode, urljoin, urlparse
 
 import bs4
 
@@ -10,6 +10,16 @@ from models.site import Site
 
 class Webtoons(Site):
     URL_MATCH = ["webtoons.com"]
+    SEARCH_CONFIG = {
+        "name": "WEBTOON (webtoons.com)",
+        "path": "/zh-hant/search",
+        "keyword_parameter": "keyword",
+        "result_selector": "a._card_item[href]",
+        "title_selector": ".info_text .title",
+        "result_path": r"/zh-hant/[^/]+/[^/]+/list/?",
+        "result_query_parameters": ("title_no",),
+        "result_query_patterns": {"title_no": r"[1-9]\d*"},
+    }
 
     def __init__(self, web_bot):
         super().__init__(web_bot)
@@ -23,6 +33,32 @@ class Webtoons(Site):
         # change is need
         self._accept_language = "zh-TW,zh;q=0.8,en-US;q=0.5,en;q=0.3"
 
+    def get_search_url(self, keyword, page=1):
+        section, number = ("originals", 1) if page == 1 else page
+        query = {"keyword": keyword}
+        if number > 1:
+            query["page"] = number
+        return f"{self._home_url}{self.SEARCH_CONFIG['path']}/{section}?{urlencode(query)}"
+
+    def get_search_next_page(self, soup, url, keyword, page, results):
+        # The overview truncates both lists. Fetch their full result pages and
+        # use a (section, page) marker to visit ORIGINALS and CANVAS in turn.
+        section, number = ("originals", 1) if page == 1 else page
+        expected_path = urlparse(url).path.rstrip("/")
+        for link in soup.select("._pagination [data-url-to], .paginate a[href]"):
+            candidate = urljoin(url, link.get("data-url-to") or link.get("href", ""))
+            parsed = urlparse(candidate)
+            query = parse_qs(parsed.query)
+            if (
+                results
+                and self._is_search_site_url(candidate)
+                and parsed.path.rstrip("/") == expected_path
+                and query.get("keyword") == [keyword]
+                and query.get("page") == [str(number + 1)]
+            ):
+                return section, number + 1
+        return ("canvas", 1) if section == "originals" else None
+
     def get_book_id_from_url(self, url):
         parsed_query = parse_qs(urlparse(url).query)
         if "title_no" in parsed_query:
@@ -30,8 +66,16 @@ class Webtoons(Site):
             return title_no
         return ""
 
-    # use only need
     def get_main_url_from_book_id(self):
+        # Search results carry the language and ORIGINALS/CANVAS route. Keep
+        # those paths when loading the selected series into Downloader.
+        parsed = urlparse(self._main_url)
+        if (
+            self._is_search_site_url(self._main_url)
+            and re.fullmatch(r"/[a-z-]+/[^/]+/[^/]+/list/?", parsed.path)
+            and parse_qs(parsed.query).get("title_no") == [self._book_id]
+        ):
+            return parsed._replace(query=urlencode({"title_no": self._book_id}), fragment="").geturl()
         return self._home_url + "/_/_/_/list?title_no=" + self._book_id
 
     def get_book_title_from_html(self, html_code):

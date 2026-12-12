@@ -1,6 +1,6 @@
 import json
 import re
-from urllib.parse import urljoin, urlsplit, urlunsplit
+from urllib.parse import parse_qs, urljoin, urlsplit, urlunsplit
 
 import bs4
 
@@ -10,6 +10,14 @@ from models.site import Site
 
 class WNACG(Site):
     URL_MATCH = ["wnacg.com", "wnacg.org", "wnacg.ru"]
+    SEARCH_CONFIG = {
+        "name": "WNACG (wnacg.com)",
+        "path": "/search/",
+        "keyword_parameter": "q",
+        "parameters": {"f": "_all", "s": "create_time_DESC", "syn": "yes"},
+        "result_selector": ".gallary_item .title > a[href]",
+        "result_path": r"/photos-index-aid-[1-9]\d*\.html",
+    }
     ALBUM_PATH = re.compile(
         r"/photos-(?:index(?:-page-\d+)?|slide|slist|list|gallery)-aid-(\d+)"
         r"(?:-sid-(\d+))?(?:-page-\d+)?\.html$"
@@ -24,6 +32,27 @@ class WNACG(Site):
             "https://www.wnacg.com/photos-index-aid-405160-page-1.html",
         ]
         self._page_counts = {}
+
+    def get_search_url(self, keyword, page=1):
+        return super().get_search_url(keyword) if page == 1 else page
+
+    def get_search_next_page(self, soup, url, keyword, page, results):
+        current = parse_qs(urlsplit(url).query).get("p", ["1"])[0]
+        if results and current.isdigit():
+            for link in soup.select(".paginator a[href]"):
+                candidate = urljoin(url, link["href"])
+                parsed = urlsplit(candidate)
+                query = parse_qs(parsed.query)
+                if (
+                    self._is_search_site_url(candidate)
+                    and parsed.path in ("/search/", "/search/index.php")
+                    and query.get("q") == [keyword]
+                    and query.get("p") == [str(int(current) + 1)]
+                ):
+                    # The c parameter is a server cursor. Follow the published
+                    # URL unchanged instead of reconstructing page numbers.
+                    return candidate
+        return None
 
     @classmethod
     def is_url_from_this_site(cls, url):
